@@ -85,55 +85,90 @@ def dispersion_relation(Rmin, Rmax, xi, eta):
     return w_xi, w_xi_m, w_eta, w_eta_m, xi_m, eta_m
 
 
-def fluctuation_profile(xmin, xi_m, eta_m, r):
-    ez = []
-    bz = []
+def fluctuation_profile(xmin, T_m, r, order, bc_order):
+
+    T = np.asarray(T_m)[:, None]
+    r = np.asarray(r)[None, :]
+
     if xmin == 0:
-        for i in range(len(xi_m)):
-            ez.append(jv(0, xi_m[i]*r))
-        for i in range(len(eta_m)):
-            bz.append(jv(0, eta_m[i]*r))
+        return jv(order, T*r)
 
-    else:
-        for i in range(len(xi_m)):
-            ez.append(jv(0, xi_m[i]*r)
-                      - jv(0, xi_m[i]*xmin)*yv(0, xi_m[i]*r)/yv(0, xi_m[i]*xmin))
-        for i in range(len(eta_m)):
-            bz.append(jv(0, eta_m[i]*r)
-                      - jv(1, eta_m[i]*xmin)*yv(0, eta_m[i]*r)/yv(1, eta_m[i]*xmin))
+    coef = jv(bc_order, T*xmin) / yv(bc_order, T*xmin)
 
-    ez, bz = np.array(ez), np.array(bz)
-    return ez, bz
+    return jv(order, T*r) - coef*yv(order, T*r)
 
 
 def fluctuation_profile_ez(xmin, xi_m, r):
     ez = []
     if xmin == 0:
-        for i in range(len(xi_m)):
-            ez.append(jv(0, xi_m[i]*r))
+        for T in xi_m:
+            ez.append(jv(0, T*r))
 
     else:
-        for i in range(len(xi_m)):
-            ez.append(jv(0, xi_m[i]*r)
-                      - jv(0, xi_m[i]*xmin)*yv(0, xi_m[i]*r)/yv(0, xi_m[i]*xmin))
+        for T in xi_m:
+            ez.append(jv(0, T*r)
+                      - jv(0, T*xmin)
+                      *yv(0, T*r)
+                      /yv(0, T*xmin)
+                      )
 
-    ez = np.array(ez)
-    return ez
+    return np.array(ez)
+
+
+def fluctuation_profile_by(xmin, xi_m, r):
+    by = []
+
+    if xmin == 0:
+        for T in xi_m:
+            by.append(jv(1, T*r))
+
+    else:
+        for T in xi_m:
+            by.append(
+                jv(1, T*r)
+                - jv(0, T*xmin)
+                * yv(1, T*r)
+                / yv(0, T*xmin)
+            )
+
+    return np.array(by)
 
 
 def fluctuation_profile_bz(xmin ,eta_m, r):
     bz = []
     if xmin == 0:
-        for i in range(len(eta_m)):
-            bz.append(jv(0, eta_m[i]*r))
+        for T in eta_m:
+            bz.append(jv(0, T*r))
 
     else:
-        for i in range(len(eta_m)):
-            bz.append(jv(0, eta_m[i]*r)
-                      - jv(1, eta_m[i]*xmin)*yv(0, eta_m[i]*r)/yv(1, eta_m[i]*xmin))
+        for T in eta_m:
+            bz.append(jv(0, T*r)
+                      - jv(1, T*xmin)
+                      *yv(0, T*r)
+                      /yv(1, T*xmin)
+                      )
 
-    bz = np.array(bz)
-    return bz
+    return np.array(bz)
+
+
+def fluctuation_profile_er(xmin, eta_m, r):
+    er = []
+
+    if xmin == 0:
+        for T in eta_m:
+            er.append(jv(1, T*r))
+
+    else:
+        for T in eta_m:
+            er.append(
+                jv(1, T*r)
+                - jv(1, T*xmin)
+                * yv(1, T*r)
+                / yv(1, T*xmin)
+            )
+
+    return np.array(er)
+
 
 
 if __name__ == "__main__":

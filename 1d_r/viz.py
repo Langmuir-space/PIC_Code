@@ -293,25 +293,24 @@ def save_dispersion(save, index, dx, save_fig_path):
         eta = np.linspace(0.01, Tmax, 10000)
     w_xi, w_xi_m, w_eta, w_eta_m, xi_m, eta_m = \
             dispersion_relation(xmin, xmax, xi, eta)
-    # ez_c, bz_c = fluctuation_profile(xmin, xi, eta, index*dx)
-    # ez_m, bz_m = fluctuation_profile(xmin, xi_m, eta_m, index*dx)
-    # ez_c = fluctuation_profile_ez(xmin, xi, index*dx)
-    # ez_c_h = fluctuation_profile_ez(xmin, xi, (index[:-1] + 0.5)*dx)
-    # bz_c = fluctuation_profile_bz(xmin, eta, index*dx)
-    # bz_c_h = fluctuation_profile_bz(xmin, eta, (index[:-1] + 0.5)*dx)
-    ez_m = fluctuation_profile_ez(xmin, xi_m, index*dx)
-    ez_m_h = fluctuation_profile_ez(xmin, xi_m, (index[:-1] + 0.5)*dx)
-    bz_m = fluctuation_profile_bz(xmin, eta_m, index*dx)
-    bz_m_h = fluctuation_profile_bz(xmin, eta_m, (index[:-1] + 0.5)*dx)
+    r = index*dx
+    rh = (index[:-1] + 0.5)*dx
+    # TE mode
+    ez_m = fluctuation_profile(xmin, xi_m, r, 0, 0)
+    by_m = fluctuation_profile(xmin, xi_m, rh, 1, 0)
+    # TM mode
+    bz_m = fluctuation_profile(xmin, eta_m, rh, 0, 1)
+    er_m = fluctuation_profile(xmin, eta_m, r, 1, 1)
+    ey_m = er_m
     dispersion_plot(save["ez"], ez_m, xi_m, xi_m, w_xi_m, index, save_fig_path, title=r'$E_z(T_m,\omega)$',
                         label='Ez_wk', flag=True)
-    dispersion_plot(save["ex"], bz_m, eta_m, eta_m, w_eta_m, index, save_fig_path, title=r'$E_r(T_m,\omega)$',
+    dispersion_plot(save["by"][:, 1:-1], by_m, xi_m, xi_m, w_xi_m, index[:-1] + 0.5, save_fig_path,
+                            title=r'$B_\theta(T_m,\omega)$', label='By_wk', flag=True)
+    dispersion_plot(save["ex"], er_m, eta_m, eta_m, w_eta_m, index, save_fig_path, title=r'$E_r(T_m,\omega)$',
                             label='Ex_wk', flag=False)
-    dispersion_plot(save["ey"], bz_m, eta_m, eta_m, w_eta_m, index, save_fig_path, title=r'$E_\theta(T_m,\omega)$',
+    dispersion_plot(save["ey"], ey_m, eta_m, eta_m, w_eta_m, index, save_fig_path, title=r'$E_\theta(T_m,\omega)$',
                         label='Ey_wk', flag=False)
-    dispersion_plot(save["by"][:, 1:-1], ez_m_h, xi_m, xi_m, w_xi_m, index[:-1] + 0.5, save_fig_path,
-                        title=r'$B_\theta(T_m,\omega)$', label='By_wk', flag=True)
-    dispersion_plot(save["bz"][:, 1:-1], bz_m_h, eta_m, eta_m, w_eta_m, index[:-1] + 0.5, save_fig_path,
+    dispersion_plot(save["bz"][:, 1:-1], bz_m, eta_m, eta_m, w_eta_m, index[:-1] + 0.5, save_fig_path,
                     title=r'$B_z(T_m,\omega)$', label='Bz_wk', flag=False)
     # dispersion_plot(save["ez"], ez_c, xi, xi_m, w_xi_m, index, save_fig_path, title=r'$E_z(T_m,\omega)$',
     #                         label='Ez_wk_c', flag=True)
