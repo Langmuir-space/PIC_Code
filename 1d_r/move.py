@@ -1,4 +1,5 @@
 import numpy as np
+from numba import njit
 from params import x0, dtdr
 from input import bz0
 
@@ -85,6 +86,7 @@ def move(vx0, vy0, vz0, gamma0, ae, tx, tz, x,
     return vx_out, vy_out, vz_out, gamma_out, ake
 
 
+@njit(cache=True, fastmath=False)
 def push(x, vx, vy):
     x2 = x + vx*dtdr
     y2 = vy*dtdr

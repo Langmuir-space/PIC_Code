@@ -3,9 +3,9 @@ import numpy as np
 # ===============================
 # Simulation Setting
 # ===============================
-xmin = 10000
-xmax = 10015                   # Plasma Size Normalized By c/wpe
-nt = 2**14                    # Time Grid Number
+xmin = 1
+xmax = 15                   # Plasma Size Normalized By c/wpe
+nt = 2**10                    # Time Grid Number
 # dx = 2**(-3)
 dx = 0.1
 nx = int((xmax - xmin) / dx)        # X-space Grid Length

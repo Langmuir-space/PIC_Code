@@ -2,6 +2,7 @@ import datetime
 import os
 import shutil
 import numpy as np
+from numba import njit
 from params import dx, xmin
 
 
@@ -44,6 +45,7 @@ def tdma_pre(a, b, c):
     return u, cp
 
 
+@njit(cache=True, fastmath=False)
 def tdma_solve(a, u, cp, d):
     n = len(d)
     x = np.zeros_like(d)

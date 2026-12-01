@@ -10,7 +10,7 @@ import time
 from input import x_ini, vx0, vy0, vz0, xi_ini, vxi0, vyi0, vzi0, \
     gamma0, gammai0, ake0, aki0, bx0, bz0
 from boundary import ptcle_bc
-from current import curnt
+from current import deposit
 import matplotlib.pyplot as plt
 
 
@@ -109,53 +109,34 @@ def main():
         # ===============================================================
         # Push and Update Particle Position and Velocity at t = (n + 1)Δt
         # ===============================================================
-        x_old = x.copy()
-        vx_old = vx.copy()
-        vy_old = vy.copy()
-        vz_old = vz.copy()
+        x_old = x
+        vx_old = vx
+        vy_old = vy
+        vz_old = vz
         x, vx, vy = push(x_old, vx_old, vy_old)
 
-        xi_old = xi.copy()
-        vxi_old = vxi.copy()
-        vyi_old = vyi.copy()
-        vzi_old = vzi.copy()
+        xi_old = xi
+        vxi_old = vxi
+        vyi_old = vyi
+        vzi_old = vzi
         xi, vxi, vyi = push(xi_old, vxi_old, vyi_old)
 
         # ===============================================================
         # Particle Boundary Conditions at t = (n + 1)Δt
         # ===============================================================
-        x, vx, vy, vz = ptcle_bc(x, vx, vy, vz)
-        xi, vxi, vyi, vzi = ptcle_bc(xi, vxi, vyi, vzi)
+        x, vx = ptcle_bc(x, vx)
+        xi, vxi = ptcle_bc(xi, vxi)
 
         # ===============================================================
         # Current density at t = (n + 1/2)Δt at x = i
         # ===============================================================
 
-        jxe_old, jye_old, jze_old = \
-            curnt(x_old, vx_old, qe),curnt(x_old, vy_old, qe), curnt(x_old, vz_old, qe)
-        jxe_new, jye_new, jze_new = \
-            curnt(x, vx, qe), curnt(x, vy, qe), curnt(x, vz, qe)
-
-        jxi_old, jyi_old, jzi_old = \
-            curnt(xi_old, vxi_old, qi), curnt(xi_old, vyi_old, qi), curnt(xi_old, vzi_old, qi)
-        jxi_new, jyi_new, jzi_new = \
-            curnt(xi, vxi, qi), curnt(xi, vyi, qi), curnt(xi, vzi, qi)
-
-        jx_old = jxe_old + jxi_old
-        jy_old = jye_old + jyi_old
-        jz_old = jze_old + jzi_old
-        jx_new = jxe_new + jxi_new
-        jy_new = jye_new + jyi_new
-        jz_new = jze_new + jzi_new
-        jx = 0.5*(jx_old + jx_new)
-        jy = 0.5*(jy_old + jy_new)
-        jz = 0.5*(jz_old + jz_new)
-
-        # ===============================================================
-        # Charge Density at t = (n + 1)Δt at x = i
-        # ===============================================================
-        rhoe = setrho(x, qe)
-        rhoi = setrho(xi, qi)
+        jye_old, jze_old, _ = deposit(x_old, vy_old, vz_old, qe)
+        jye_new, jze_new, rhoe = deposit(x, vy, vz, qe)
+        jyi_old, jzi_old, _ = deposit(xi_old, vyi_old, vzi_old, qi)
+        jyi_new, jzi_new, rhoi = deposit(xi, vyi, vzi, qi)
+        jy = 0.5*((jye_old + jyi_old) + (jye_new + jyi_new))
+        jz = 0.5*((jze_old + jzi_old) + (jze_new + jzi_new))
         rho = rhoe + rhoi
 
         # ======================================
