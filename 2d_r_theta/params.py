@@ -6,7 +6,6 @@ import numpy as np
 xmin = 1
 xmax = 15                   # Plasma Size Normalized By c/wpe
 nt = 2**10                    # Time Grid Number
-# dx = 2**(-3)
 dx = 0.1
 nx = int((xmax - xmin) / dx)        # X-space Grid Length
 dt = 0.5*dx                         # Time Grid Length
