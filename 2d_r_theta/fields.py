@@ -1,6 +1,6 @@
 import numpy as np
 from params import nx, dx, dt, dtdr
-from utils import tdma_pre, tdma_solve
+from setrho import tdma_pre, tdma_solve
 from setrho import index
 import matplotlib.pyplot as plt
 
