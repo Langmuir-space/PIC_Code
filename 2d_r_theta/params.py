@@ -1,23 +1,45 @@
 import numpy as np
+import matplotlib.pyplot as plt
 
 # ===============================
-# Simulation Setting
+# Simulation Setting (*c/wpe)
 # ===============================
-xmin = 1
-xmax = 15                   # Plasma Size Normalized By c/wpe
-nt = 2**10                    # Time Grid Number
+xmin = 1.0
+xmax = 5.0
+
+# Radial grid
 dx = 0.1
-nx = int((xmax - xmin) / dx)        # X-space Grid Length
-dt = 0.5*dx                         # Time Grid Length
-theta = 90                       # Propagation Degree
-x0 = int(xmin / dx)
-nptcl = 2**17          # Particle Number
-dtdr = dt/dx
+nx = int(round((xmax - xmin) / dx))
+x0 = int(round(xmin / dx))
+r = np.linspace(xmin, xmax, nx + 1)
 
-print('xmin:', xmin, 'xmax:', xmax)
-print('dx:', dx, 'nx:', nx)
-print('len:', xmax - xmin)
-print('nt:', nt, 'dt:', dt)
+# Azimuthal grid
+ny = 2**6
+dy = 2.0 * np.pi / ny
+th = np.arange(ny) * dy
+R, TH = np.meshgrid(r, th, indexing="ij")
+
+# Time grid
+nt = 2**10
+dt = 0.5 * dx
+
+# Magnetic field direction
+theta = 90
+
+# Particle number
+nptcl = 2**17
+
+# ratio of time step to radial grid spacing
+dtdr = dt / dx
+
+# Volume elements
+index = np.arange(x0, x0+nx+1, 1)
+vj = 2*np.pi*index*dx**2
+if index[0] == 0:
+    vj[0] = 0.25*np.pi*dx**2
+
+print('xmin:', xmin, 'xmax:', xmax, 'len:', xmax - xmin)
+print('dx:', dx, 'nx:', nx, 'dy:', dy, 'ny:', ny, 'nt:', nt, 'dt:', dt)
 
 # ===============================
 # Electron
@@ -53,3 +75,29 @@ fontsize = 24
 s = 1
 bins = 100
 Tmax = 6
+
+
+if __name__ == "__main__":
+    r = np.linspace(xmin, xmax, nx + 1)
+    th = np.arange(ny + 1) * dy
+    R, TH = np.meshgrid(r, th, indexing="ij")
+    X = R * np.cos(TH)
+    Y = R * np.sin(TH)
+
+    plt.figure(figsize=(8, 8))
+
+    # Radial grid lines
+    plt.plot(X, Y, color="black", linewidth=0.3)
+
+    # Azimuthal grid lines
+    plt.plot(X.T, Y.T, color="black", linewidth=0.3)
+
+    plt.xlabel(r"$x$", fontsize=20)
+    plt.ylabel(r"$y$", fontsize=20)
+    plt.tick_params(labelsize=15)
+
+    plt.axis("equal")
+    plt.tight_layout()
+    plt.show()
+    print('xmin:', xmin, 'xmax:', xmax, 'len:', xmax - xmin)
+    print('dx:', dx, 'nx:', nx, 'dy:', dy, 'ny:', ny, 'nt:', nt, 'dt:', dt)
