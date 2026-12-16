@@ -38,14 +38,12 @@ vj = 2*np.pi*index*dx**2
 if index[0] == 0:
     vj[0] = 0.25*np.pi*dx**2
 
-print('xmin:', xmin, 'xmax:', xmax, 'len:', xmax - xmin)
-print('dx:', dx, 'nx:', nx, 'dy:', dy, 'ny:', ny, 'nt:', nt, 'dt:', dt)
 
 # ===============================
 # Electron
 # ===============================
 wce0 = -1.0                     # Gyro Frequency
-wpe = 1.0                       # Plasma Frequency c=wpe=e/m0=0
+wpe = 1.0                       # Plasma Frequency c=wpe=e/m0=1
 vth = 0.1                       # Thermal Speed
 qme = -1.0                      # Electron Standard q/me=1
 qe = np.pi*(xmax**2 - xmin**2)*wpe*wpe/(nptcl*qme)  # Electric Charge of an Electron
