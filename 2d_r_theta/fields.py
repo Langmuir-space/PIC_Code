@@ -1,7 +1,6 @@
 import numpy as np
-from params import nx, dx, dt, dtdr
-from setrho import tdma_pre, tdma_solve
-from setrho import index
+from params import nx, dx, dy, dt, dtdr, index, r
+from poisson import tdma_pre
 import matplotlib.pyplot as plt
 
 if index[0] == 0:
@@ -79,19 +78,72 @@ def convert(byh, bzh):
     return by, bz
 
 
-def field_ex(rho):
-    rhog = rho*dx**2
-    phi = np.zeros(nx + 1)
-    if index[0] == 0:
-        phi[:-1] = tdma_solve(a, bp, cp, rhog[:-1])
-    else:
-        phi[0] = 0
-        phi[1:-1] = tdma_solve(a, bp, cp, rhog[1:-1])
-    phi[-1] = 0
-    ex_half = np.zeros(nx)
-    ex_half[:] = - (phi[1:] - phi[:-1])/dx
-    ex = np.zeros(nx + 1)
-    ex[1:-1] = (1 + 1/(2*index[1:-1]))*ex_half[1:]/2 + (1 - 1/(2*index[1:-1]))*ex_half[:-1]/2
-    ex[0] = 0
-    ex[-1] = 0
-    return ex, phi
+def electric_field(phi):
+    # ===============================
+    # phi(nx+1, ny), Ex(nx, ny), Ey(nx+1, ny)
+    # ===============================
+    # Radial electric field
+    ex = -(phi[1:, :] - phi[:-1, :]) / dx
+
+    # Azimuthal electric field
+    ey = -(np.roll(phi, -1, axis=1) - phi) / (r[:, None] * dy)
+
+    return ex, ey
+
+
+if __name__ == "__main__":
+    from poisson import poisson_solve, poisson_pre
+    from params import r, dx, dy, dt, th, dtdr, index, xmin, xmax, nx, ny, R, TH
+    from viz import plot_field, plot_mode
+    # ===============================
+    # Analytical Solution Test
+    # ===============================
+
+    A = 1.0
+    m = 2
+
+    F = (R - xmin) * (xmax - R)
+    G = np.cos(m * TH) + np.sin(m * TH)
+
+    # Given Charge density
+    rho = A * (4.0 - (xmin + xmax) / R + m**2 * F / R**2) * G
+
+    # Analytical potential
+    phi_exact = A * F * G
+    phi_exact_m = np.fft.fft(phi_exact, axis=1) / ny
+
+    # Analytical electric field
+    r_half = 0.5 * (r[1:] + r[:-1])
+    th_half = th + 0.5 * dy
+    R_ex, TH_ex = np.meshgrid(r_half, th, indexing="ij")
+    R_ey, TH_ey = np.meshgrid(r, th_half, indexing="ij")
+
+    ex_exact = -A * (xmin + xmax - 2.0 * R_ex) * (np.cos(m * TH_ex) + np.sin(m * TH_ex))
+    ey_exact = A * m / R_ey * ((R_ey - xmin) * (xmax - R_ey)) * (np.sin(m * TH_ey) - np.cos(m * TH_ey))
+
+    # ===============================
+    # Numerical Solution
+    # ===============================
+
+    # Precalculation
+    a, u_m, cp_m, modes = poisson_pre(spectral=False)
+
+    # Poisson solver
+    phi = poisson_solve(rho, a, u_m, cp_m)
+    phi_m = np.fft.fft(phi, axis=1) / ny
+    modes_plot = np.fft.fftshift(modes)
+    amp = np.fft.fftshift(np.abs(phi_m), axes=1)
+    ex, ey = electric_field(phi)
+
+    ex_max_error = np.max(np.abs(ex - ex_exact))
+    ey_max_error = np.max(np.abs(ey - ey_exact))
+
+    print(f"Er max error     = {ex_max_error:.6e}")
+    print(f"Etheta max error = {ey_max_error:.6e}")
+
+    plot_field(r, th, phi_exact, phi, label=r"$\phi$")
+    plot_field(r_half, th, ex_exact, ex, label=r"$E_r$")
+    plot_field(r, th_half, ey_exact, ey, label=r"$E_\theta$")
+    plot_mode(r, phi, label=r"$|C_m^\phi|$")
+    plot_mode(r_half, ex, label=r"$|C_m^{E_r}|$")
+    plot_mode(r, ey, label=r"$|C_m^{E_\theta}|$")

@@ -4,7 +4,6 @@ from params import dx, dt, xmax, wpe, dt_skip, fps, interval, fontsize, \
     s, bounds, bins, nt, xmin, nx, Tmax, wce0, wci0, Tmax
 import os
 from matplotlib.animation import FuncAnimation, PillowWriter
-from setrho import index
 from disp import dispersion_relation, fluctuation_profile, \
     fluctuation_profile_ez, fluctuation_profile_bz
 
@@ -348,3 +347,111 @@ def save_field_plot(save, save_fig_path):
     field_plot(save["ez"], save_fig_path, title=r'$E_z(x,t)$', label='Ez_xt')
     field_plot(save["by"], save_fig_path, title=r'$B_\theta(x,t)$', label='By_xt')
     field_plot(save["bz"], save_fig_path, title=r'$B_z(x,t)$', label='Bz_xt')
+
+
+def plot_field(r_grid, th_grid, f_exact, f, label):
+
+    # Error
+    error = f - f_exact
+
+    max_error = np.max(np.abs(error))
+
+    # Close periodic boundary for visualization
+    th_plot = np.append(
+        th_grid, th_grid[0] + 2.0 * np.pi
+    )
+
+    R_plot, TH_plot = np.meshgrid(
+        r_grid, th_plot, indexing="ij"
+    )
+
+    X = R_plot * np.cos(TH_plot)
+    Y = R_plot * np.sin(TH_plot)
+
+    def close_periodic(f):
+        return np.concatenate((f, f[:, :1]), axis=1)
+
+    fig, axes = plt.subplots(1, 3, figsize=(18, 6))
+
+    data = [f_exact, f, error]
+
+    titles = ["Analytical", "Numerical", "Error"]
+
+    vmax = max(
+        np.max(np.abs(f_exact)),
+        np.max(np.abs(f)),
+        1.0e-15
+    )
+
+    for i, ax in enumerate(axes):
+
+        lim = vmax if i < 2 else max_error
+        lim = max(lim, 1.0e-15)
+
+        im = ax.contourf(
+            X, Y,
+            close_periodic(data[i]),
+            levels=np.linspace(-lim, lim, 101),
+            cmap="RdBu_r"
+        )
+
+        ax.set_aspect("equal")
+        ax.set_title(titles[i], fontsize=20)
+
+        ax.set_xlabel(r"$x$", fontsize=20)
+        ax.set_ylabel(r"$y$", fontsize=20)
+
+        ax.tick_params(labelsize=15)
+
+        cbar = fig.colorbar(im, ax=ax)
+        cbar.ax.tick_params(labelsize=15)
+
+        if i < 2:
+            cbar.set_label(label, fontsize=20)
+        else:
+            cbar.set_label(
+                r"$\Delta$" + label, fontsize=20
+            )
+
+    plt.tight_layout()
+    plt.show()
+
+
+def plot_mode(r_grid, f, label):
+
+    ny = f.shape[1]
+
+    # Fourier transform
+    f_m = np.fft.fft(f, axis=1) / ny
+
+    # Mode numbers
+    modes = np.fft.fftfreq(ny, d=1.0 / ny)
+
+    modes_plot = np.fft.fftshift(modes)
+
+    # Mode amplitude
+    amp = np.fft.fftshift(
+        np.abs(f_m), axes=1
+    )
+
+    # Plot
+    plt.figure(figsize=(9, 6))
+
+    plt.pcolormesh(
+        r_grid, modes_plot, amp.T,
+        cmap="viridis",
+        shading="auto"
+    )
+
+    cbar = plt.colorbar()
+    cbar.set_label(label, fontsize=20)
+    cbar.ax.tick_params(labelsize=15)
+
+    plt.xlabel(r"$r$", fontsize=20)
+    plt.ylabel(r"$m$", fontsize=20)
+
+    plt.ylim(-10, 10)
+    plt.tick_params(labelsize=15)
+
+    plt.tight_layout()
+    plt.show()
