@@ -1,11 +1,11 @@
 import numpy as np
 import os
-from params import nx, nt, qme, qmi, dt, qe, qi, save_path, flag, dx
+from params import nx, nt, qme, qmi, dt, qe, qi, save_path, flag, dx, index
 from move import move, push
 from fields import field_energy, field_ex, ftdt, ftdt_ex, first_b
 from utils import make_dic
 from viz import save_field_plot, save_animation, save_phase_speed, save_dispersion
-from setrho import setrho, index
+from poisson import setrho
 import time
 from input import x_ini, vx0, vy0, vz0, xi_ini, vxi0, vyi0, vzi0, \
     gamma0, gammai0, ake0, aki0, bx0, bz0

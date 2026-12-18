@@ -1,56 +1,104 @@
 import numpy as np
 from numba import njit
-from params import x0, dtdr
-from input import bz0
+from params import x0, dtdr, nx, ny, dy
 
 
-def move(vx0, vy0, vz0, gamma0, ae, tx, tz, x,
-         ex, ey, ez, by, bz):
+def weighting(x, y, dr_shift, dth_shift):
 
-    x_original = x
-    aex = ae*ex
-    aey = ae*ey
-    aez = ae*ez
-    aby = ae*by
-    abz = ae*bz
-    ake = 0
+    # ===============================
+    # Radial weighting (SSC)
+    # ===============================
+    ij = np.floor(x - dr_shift).astype(np.int64)
 
-    valid = ~np.isnan(x)
-    x = x[valid]
-    vx0 = vx0[valid]
-    vy0 = vy0[valid]
-    vz0 = vz0[valid]
-    gamma0 = gamma0[valid]
+    # Radial index
+    if dr_shift == 0.0:
+        ij = np.minimum(ij, x0 + nx - 1)
+        j0 = ij - x0
 
-    ij = np.floor(x).astype(np.int64)
-    area = 2*ij + 1
-    delta = x - ij
-    wL = delta*(delta + 2*ij)/area
-    wR = 1.0 - wL
-    pos = ij - x0
-    pos1 = pos + 1
+    else:
+        j0 = ij - x0 + 1
 
-    ij2 = np.floor(x + 0.5).astype(np.int64)
-    area2 = 2*ij2
-    delta2 = x - ij2 + 0.5
-    wL2 = delta2*(delta2 + 2*ij2 - 1)/area2
-    wR2 = 1.0 - wL2
-    pos2 = ij2 - x0
-    pos3 = pos2 + 1
+    j1 = j0 + 1
 
-    aexpt = wR*aex[pos] + wL*aex[pos1]
-    aeypt = wR*aey[pos] + wL*aey[pos1]
-    aezpt = wR*aez[pos] + wL*aez[pos1]
-    abypt = wR2*aby[pos2] + wL2*aby[pos3]
-    abzpt = wR2*abz[pos2] + wL2*abz[pos3] + tz
-    # abzpt = wR*abz[pos2] + wL*abz[pos3]
+    rL = ij + dr_shift
+    delta = x - rL
 
+    sr = delta*(delta + 2*rL)/(2*rL + 1)
+
+    # ===============================
+    # Azimuthal weighting
+    # ===============================
+    ik = np.floor(y - dth_shift).astype(np.int64)
+
+    st = y - (ik + dth_shift)
+
+    k0 = ik % ny
+    k1 = (ik + 1) % ny
+
+    # ===============================
+    # 2D weighting
+    # ===============================
+    w00 = (1.0 - sr)*(1.0 - st)
+    w10 = sr*(1.0 - st)
+    w01 = (1.0 - sr)*st
+    w11 = sr*st
+
+    return j0, j1, k0, k1, w00, w10, w01, w11
+
+
+def interpolate(field, weights):
+
+    j0, j1, k0, k1, w00, w10, w01, w11 = weights
+
+    field_pt = (
+          w00*field[j0, k0]
+        + w10*field[j1, k0]
+        + w01*field[j0, k1]
+        + w11*field[j1, k1]
+    )
+
+    return field_pt
+
+
+
+def move(vx0, vy0, vz0, gamma0, ae, tx, tz, x, y,
+         ex, ey, ez, bx, by, bz):
+
+    # ===============================
+    # Weighting for Yee grids
+    # ===============================
+    w00 = weighting(x, y, 0.0, 0.0)
+    w10 = weighting(x, y, 0.5, 0.0)
+    w01 = weighting(x, y, 0.0, 0.5)
+    w11 = weighting(x, y, 0.5, 0.5)
+
+    # ===============================
+    # Electric field at particles
+    # ===============================
+    aexpt = ae*interpolate(ex, w10)
+    aeypt = ae*interpolate(ey, w01)
+    aezpt = ae*interpolate(ez, w00)
+
+    # ===============================
+    # Magnetic field at particles
+    # ===============================
+    abxpt = ae*interpolate(bx, w01) + tx
+    abypt = ae*interpolate(by, w10)
+    abzpt = ae*interpolate(bz, w11) + tz
+
+    # ===============================
+    # First half electric acceleration
+    # ===============================
     gvxs = vx0*gamma0 + aexpt
     gvys = vy0*gamma0 + aeypt
     gvzs = vz0*gamma0 + aezpt
 
     gamma = np.sqrt(1. + gvxs*gvxs + gvys*gvys + gvzs*gvzs)
     ake = np.sum(gamma - 1)
+
+    # ===============================
+    # Magnetic rotation
+    # ===============================
     dcg = 1. / gamma
     abxpt = dcg*tx
     abypt = dcg*abypt
@@ -64,6 +112,10 @@ def move(vx0, vy0, vz0, gamma0, ae, tx, tz, x,
     abxpt = f*abxpt
     abypt = f*abypt
     abzpt = f*abzpt
+
+    # ===============================
+    # Second half electric acceleration
+    # ===============================
     gvxs = gvxs + vvy*abzpt - vvz*abypt + aexpt
     gvys = gvys + vvz*abxpt - vvx*abzpt + aeypt
     gvzs = gvzs + vvx*abypt - vvy*abxpt + aezpt
@@ -73,27 +125,26 @@ def move(vx0, vy0, vz0, gamma0, ae, tx, tz, x,
     vy = gvys / gamma
     vz = gvzs / gamma
 
-    vx_out = np.full_like(x_original, np.nan)
-    vy_out = np.full_like(x_original, np.nan)
-    vz_out = np.full_like(x_original, np.nan)
-    gamma_out = np.full_like(x_original, np.nan)
-
-    vx_out[valid] = vx
-    vy_out[valid] = vy
-    vz_out[valid] = vz
-    gamma_out[valid] = gamma
-
-    return vx_out, vy_out, vz_out, gamma_out, ake
+    return vx, vy, vz, gamma, ake
 
 
 @njit(cache=True, fastmath=False)
-def push(x, vx, vy):
+def push(x, y, vx, vy):
+
+    # ===============================
+    # Particle displacement
+    # ===============================
     x2 = x + vx*dtdr
     y2 = vy*dtdr
+
+    # ===============================
+    # Update cylindrical position
+    # ===============================
     r2 = np.sqrt(x2**2 + y2**2)
     alpha = np.arctan2(y2, x2)
     x_new = r2
+    y_new = (y + alpha/dy) % ny
     vx_new = np.cos(alpha)*vx + np.sin(alpha)*vy
     vy_new = -np.sin(alpha)*vx + np.cos(alpha)*vy
 
-    return x_new, vx_new, vy_new
+    return x_new, y_new, vx_new, vy_new

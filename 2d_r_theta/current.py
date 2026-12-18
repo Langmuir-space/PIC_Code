@@ -1,6 +1,5 @@
 import numpy as np
-from params import nx, x0
-from setrho import vj
+from params import nx, x0, vj
 from numba import njit
 
 

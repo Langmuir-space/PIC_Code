@@ -78,15 +78,37 @@ def convert(byh, bzh):
     return by, bz
 
 
+def efield_bc(ex, ey):
+
+    # ===============================
+    # Tangential electric fields
+    # ===============================
+    ey[0, :] = 0.0
+    ey[-1, :] = 0.0
+
+    # ===============================
+    # Radial electric field
+    # Ghost grids
+    # ===============================
+    ex[0, :] = ex[1, :]
+    ex[-1, :] = ex[-2, :]
+
+    return ex, ey
+
+
 def electric_field(phi):
     # ===============================
     # phi(nx+1, ny), Ex(nx, ny), Ey(nx+1, ny)
     # ===============================
     # Radial electric field
-    ex = -(phi[1:, :] - phi[:-1, :]) / dx
+    ex = np.zeros((nx+2, ny))
+    ex[1:-1, :] = -(phi[1:, :] - phi[:-1, :])/dx
 
     # Azimuthal electric field
     ey = -(np.roll(phi, -1, axis=1) - phi) / (r[:, None] * dy)
+
+    # boundary conditions
+    ex, ey = efield_bc(ex, ey)
 
     return ex, ey
 
@@ -135,15 +157,18 @@ if __name__ == "__main__":
     amp = np.fft.fftshift(np.abs(phi_m), axes=1)
     ex, ey = electric_field(phi)
 
-    ex_max_error = np.max(np.abs(ex - ex_exact))
+    ex_max_error = np.max(np.abs(ex[1:-1, :] - ex_exact))
     ey_max_error = np.max(np.abs(ey - ey_exact))
 
     print(f"Er max error     = {ex_max_error:.6e}")
     print(f"Etheta max error = {ey_max_error:.6e}")
+    print('pha.shape =', phi.shape)
+    print('ex.shape =', ex.shape)
+    print('ey.shape =', ey.shape)
 
-    plot_field(r, th, phi_exact, phi, label=r"$\phi$")
-    plot_field(r_half, th, ex_exact, ex, label=r"$E_r$")
-    plot_field(r, th_half, ey_exact, ey, label=r"$E_\theta$")
-    plot_mode(r, phi, label=r"$|C_m^\phi|$")
-    plot_mode(r_half, ex, label=r"$|C_m^{E_r}|$")
-    plot_mode(r, ey, label=r"$|C_m^{E_\theta}|$")
+    # plot_field(r, th, phi_exact, phi, label=r"$\phi$")
+    # plot_field(r_half, th, ex_exact, ex, label=r"$E_r$")
+    # plot_field(r, th_half, ey_exact, ey, label=r"$E_\theta$")
+    # plot_mode(r, phi, label=r"$|C_m^\phi|$")
+    # plot_mode(r_half, ex, label=r"$|C_m^{E_r}|$")
+    # plot_mode(r, ey, label=r"$|C_m^{E_\theta}|$")

@@ -455,3 +455,356 @@ def plot_mode(r_grid, f, label):
 
     plt.tight_layout()
     plt.show()
+
+
+def plot_mesh(xmin, xmax, nx, ny, dy):
+
+    r = np.linspace(xmin, xmax, nx + 1)
+    th = np.arange(ny + 1) * dy
+    R, TH = np.meshgrid(r, th, indexing="ij")
+    X = R * np.cos(TH)
+    Y = R * np.sin(TH)
+
+    plt.figure(figsize=(8, 8))
+    # Radial grid lines
+    plt.plot(X, Y, color="black", linewidth=0.3)
+
+    # Azimuthal grid lines
+    plt.plot(X.T, Y.T, color="black", linewidth=0.3)
+
+    plt.xlabel(r"$x$", fontsize=20)
+    plt.ylabel(r"$y$", fontsize=20)
+    plt.tick_params(labelsize=15)
+
+    plt.axis("equal")
+    plt.tight_layout()
+    plt.show()
+
+
+def plot_cfl():
+    ratio = np.linspace(1, 10, 200)
+    y = 1/(np.sqrt(1 + ratio**2))
+    plt.figure(figsize=(9, 6))
+    plt.plot(ratio, y, "b-", linewidth=2)
+    plt.xlabel(r"$R_{max} / R_{min}$", fontsize=20)
+    plt.ylabel(r"$\Delta t / \lambda_{De}$", fontsize=20)
+    plt.xlim(1, 10)
+    plt.tick_params(labelsize=15)
+    plt.grid(True)
+    plt.tight_layout()
+    plt.show()
+
+
+import numpy as np
+
+
+def numerical_diagnostics(
+    xmin, xmax, nx, ny, dt, nt,
+    wpe, wce0, vth, nptcl,
+    mass_ratio, temp_ratio,
+    nptcl_i=None, Z=1, cfl_safety=0.5):
+
+    # =====================================
+    # Basic parameters
+    # =====================================
+
+    Lr = xmax - xmin
+    Tsim = nt * dt
+
+    dx = Lr / nx
+    dy = 2.0 * np.pi / ny
+
+    dl_th_min = xmin * dy
+    dl_th_max = xmax * dy
+
+    area = np.pi * (xmax**2 - xmin**2)
+    ncells = nx * ny
+
+    r_half_min = xmin + 0.5 * dx
+    r_half_max = xmax - 0.5 * dx
+
+    if nptcl_i is None:
+        nptcl_i = nptcl
+
+    def check(value, limit):
+        return "PASS" if value <= limit + 1e-12 else "WARNING"
+
+    # =====================================
+    # Ion parameters
+    # =====================================
+
+    wpi = wpe * np.sqrt(Z / mass_ratio)
+
+    wci0 = -Z * wce0 / mass_ratio
+
+    vthi = vth * np.sqrt(temp_ratio / mass_ratio)
+
+    # =====================================
+    # Debye lengths
+    # =====================================
+
+    lambda_De = vth / wpe
+    lambda_Di = vthi / wpi
+
+    lambda_D = 1.0 / np.sqrt(1.0 / lambda_De**2 + 1.0 / lambda_Di**2)
+
+    # =====================================
+    # CFL condition
+    # =====================================
+
+    dt_CFL = 1.0 / (np.sqrt(1.0 / dx**2 + 1.0 / dl_th_min**2))
+
+    CFL = dt / dt_CFL
+
+    # Recommended time step
+    dt_max = min(
+        cfl_safety * dt_CFL,
+        0.1 / max(wpe, wpi),
+        0.1 / max(abs(wce0), abs(wci0))
+        if wce0 != 0.0 else np.inf
+    )
+
+    # =====================================
+    # General diagnostics
+    # =====================================
+
+    print("=" * 70)
+    print("                 NUMERICAL DIAGNOSTICS")
+    print("=" * 70)
+
+    print("\n[1] Computational domain")
+    print("-" * 70)
+
+    print(f"xmin                 = {xmin:.6e}")
+    print(f"xmax                 = {xmax:.6e}")
+    print(f"Lr                   = {Lr:.6e}")
+    print(f"nx                   = {nx}")
+    print(f"ny                   = {ny}")
+    print(f"dr                   = {dx:.6e}")
+    print(f"dtheta               = {dy:.6e}")
+    print(f"rmin*dtheta          = {dl_th_min:.6e}")
+    print(f"rmax*dtheta          = {dl_th_max:.6e}")
+    print(f"Total cells          = {ncells:,}")
+    print(f"Domain area          = {area:.6e}")
+
+    print("\n[2] Temporal grid and CFL")
+    print("-" * 70)
+
+    print(f"dt                   = {dt:.6e}")
+    print(f"nt                   = {nt}")
+    print(f"Simulation time      = {Tsim:.6e}")
+    print(f"dt_CFL               = {dt_CFL:.6e}")
+    print(f"CFL number           = {CFL:.6e}"
+          f" [{check(CFL, 1.0)}]")
+    print(f"CFL safety check     = {check(CFL, cfl_safety)}")
+    print(f"Recommended max dt   = {dt_max:.6e}")
+
+    print("\n[3] Plasma parameters")
+    print("-" * 70)
+
+    print(f"mi/me                = {mass_ratio:.6e}")
+    print(f"Ti/Te                = {temp_ratio:.6e}")
+    print(f"Z                    = {Z}")
+    print(f"Electron Debye length= {lambda_De:.6e}")
+    print(f"Ion Debye length     = {lambda_Di:.6e}")
+    print(f"Total Debye length   = {lambda_D:.6e}")
+
+    # =====================================
+    # Species parameters
+    # =====================================
+
+    species = {
+        "Electron": {
+            "wp": wpe,
+            "wc": wce0,
+            "vth": vth,
+            "Np": nptcl
+        },
+
+        "Ion": {
+            "wp": wpi,
+            "wc": wci0,
+            "vth": vthi,
+            "Np": nptcl_i
+        }
+    }
+
+    # =====================================
+    # Species diagnostics
+    # =====================================
+
+    for name, params in species.items():
+
+        wp = params["wp"]
+        wc = params["wc"]
+        vt = params["vth"]
+        Np = params["Np"]
+
+        lambda_Ds = vt / wp
+        ds = 1.0 / wp
+        Tp = 2.0 * np.pi / wp
+
+        # Particle statistics
+
+        n_sim = Np / area
+
+        ppc = Np / ncells
+
+        ppc_min = (n_sim * r_half_min * dx * dy)
+
+        ppc_max = (n_sim * r_half_max * dx * dy)
+
+        ND = n_sim * lambda_Ds**2
+
+        # =================================
+        # Basic species parameters
+        # =================================
+
+        print("\n" + "=" * 70)
+        print(f"                    {name.upper()}")
+        print("=" * 70)
+
+        print("\nPhysical parameters")
+        print("-" * 70)
+
+        print(f"Plasma frequency     = {wp:.6e}")
+        print(f"Cyclotron frequency  = {wc:.6e}")
+        print(f"Thermal velocity     = {vt:.6e}")
+        print(f"Debye length         = {lambda_Ds:.6e}")
+        print(f"Inertial length      = {ds:.6e}")
+
+        # =================================
+        # Spatial resolution
+        # =================================
+
+        print("\nSpatial resolution")
+        print("-" * 70)
+
+        print(f"dr / lambda_D        = {dx/lambda_Ds:.6e}")
+        print(f"rmin*dth / lambda_D  = {dl_th_min/lambda_Ds:.6e}")
+        print(f"rmax*dth / lambda_D  = {dl_th_max/lambda_Ds:.6e}")
+
+        print(f"Lr / lambda_D        = {Lr/lambda_Ds:.6e}")
+        print(f"Lr / inertial length = {Lr/ds:.6e}")
+
+        # =================================
+        # Temporal resolution
+        # =================================
+
+        print("\nTemporal resolution")
+        print("-" * 70)
+
+        print(f"wp*dt                = {wp*dt:.6e}"
+              f" [{check(wp*dt, 0.1)}]")
+
+        print(f"|wc|*dt              = {abs(wc)*dt:.6e}"
+              f" [{check(abs(wc)*dt, 0.1)}]")
+
+        print(f"Plasma period        = {Tp:.6e}")
+        print(f"Steps/plasma period  = {Tp/dt:.2f}")
+        print(f"Number of periods    = {Tsim/Tp:.6e}")
+
+        # =================================
+        # Gyromotion
+        # =================================
+
+        print("\nGyromotion diagnostics")
+        print("-" * 70)
+
+        if wc != 0.0:
+
+            rL = vt / abs(wc)
+            Tc = 2.0 * np.pi / abs(wc)
+
+            print(f"Larmor radius        = {rL:.6e}")
+            print(f"Larmor diameter      = {2*rL:.6e}")
+
+            print(f"Lr / rL              = {Lr/rL:.6e}")
+            print(f"Lr / (2*rL)          = {Lr/(2*rL):.6e}")
+
+            print(f"dr / rL              = {dx/rL:.6e}")
+            print(f"rmin*dth / rL        = {dl_th_min/rL:.6e}")
+            print(f"rmax*dth / rL        = {dl_th_max/rL:.6e}")
+
+            print(f"Gyroperiod           = {Tc:.6e}")
+            print(f"Steps/gyroperiod     = {Tc/dt:.2f}")
+            print(f"Number of gyrations  = {Tsim/Tc:.6e}")
+
+            if Lr < 2*rL:
+                print(
+                    "WARNING: Domain width is smaller "
+                    "than the thermal Larmor diameter."
+                )
+
+            if Tsim < Tc:
+                print(
+                    "WARNING: Simulation time is shorter "
+                    "than one gyroperiod."
+                )
+
+        else:
+            print("Unmagnetized species.")
+
+        # =================================
+        # Particle displacement
+        # =================================
+
+        print("\nParticle displacement")
+        print("-" * 70)
+
+        print(f"vth*dt / dr          = {vt*dt/dx:.6e}")
+
+        print(f"vth*dt / (rmin*dth)  = "
+              f"{vt*dt/dl_th_min:.6e}")
+
+        print(f"4vth*dt / dr         = {4*vt*dt/dx:.6e}")
+
+        print(f"4vth*dt / (rmin*dth) = "
+              f"{4*vt*dt/dl_th_min:.6e}")
+
+        # =================================
+        # Particle statistics
+        # =================================
+
+        print("\nParticle statistics")
+        print("-" * 70)
+
+        print(f"Total particles      = {Np:,}")
+        print(f"Average PPC          = {ppc:.6f}")
+        print(f"Minimum expected PPC = {ppc_min:.6f}")
+        print(f"Maximum expected PPC = {ppc_max:.6f}")
+        print(f"ND (2D)              = {ND:.6f}")
+
+    # =====================================
+    # Summary
+    # =====================================
+
+    print("\n" + "=" * 70)
+    print("                     SUMMARY")
+    print("=" * 70)
+
+    print(f"Radial Debye resolution    : "
+          f"{check(dx/lambda_De, 1.0)}")
+
+    print(f"Azimuthal Debye resolution : "
+          f"{check(dl_th_max/lambda_De, 1.0)}")
+
+    print(f"Electron plasma resolution : "
+          f"{check(wpe*dt, 0.1)}")
+
+    print(f"Ion plasma resolution      : "
+          f"{check(wpi*dt, 0.1)}")
+
+    print(f"Electron gyro resolution   : "
+          f"{check(abs(wce0)*dt, 0.1)}")
+
+    print(f"Ion gyro resolution        : "
+          f"{check(abs(wci0)*dt, 0.1)}")
+
+    print(f"CFL condition              : "
+          f"{check(CFL, 1.0)}")
+
+    print(f"CFL safety margin          : "
+          f"{check(CFL, cfl_safety)}")
+
+    print("=" * 70)

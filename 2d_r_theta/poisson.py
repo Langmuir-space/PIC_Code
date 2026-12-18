@@ -1,25 +1,6 @@
 import numpy as np
-from params import nx, x0, vj, r, th, dx, dy, ny, xmin, xmax, R, TH
+from params import r, dx, dy, ny
 from numba import njit
-import matplotlib.pyplot as plt
-
-
-def setrho(x, q):
-
-    rho = np.zeros(nx + 1)
-    ij = np.floor(x).astype(np.int64)
-    ij1 = ij + 1
-    area = 2*ij + 1
-    delta = x - ij
-    wL = delta*(delta + 2*ij)/area
-    wR = 1.0 - wL
-
-    np.add.at(rho, ij-x0, q*wR)
-    np.add.at(rho, ij1-x0, q*wL)
-
-    rho /= vj
-
-    return rho
 
 
 def tdma_pre(a, b, c):

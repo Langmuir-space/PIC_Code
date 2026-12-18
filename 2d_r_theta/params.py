@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 # Simulation Setting (*c/wpe)
 # ===============================
 xmin = 1.0
-xmax = 5.0
+xmax = 4.0
 
 # Radial grid
 dx = 0.1
@@ -14,14 +14,15 @@ x0 = int(round(xmin / dx))
 r = np.linspace(xmin, xmax, nx + 1)
 
 # Azimuthal grid
-ny = 2**6
+ny = 2**8
 dy = 2.0 * np.pi / ny
 th = np.arange(ny) * dy
 R, TH = np.meshgrid(r, th, indexing="ij")
 
 # Time grid
-nt = 2**10
-dt = 0.5 * dx
+nt = 2**13
+cfl = 0.5
+dt = cfl / np.sqrt(1.0/dx**2 + 1.0/(xmin*dy)**2)
 
 # Magnetic field direction
 theta = 90
@@ -42,21 +43,24 @@ if index[0] == 0:
 # ===============================
 # Electron
 # ===============================
-wce0 = -1.0                     # Gyro Frequency
-wpe = 1.0                       # Plasma Frequency c=wpe=e/m0=1
-vth = 0.1                       # Thermal Speed
-qme = -1.0                      # Electron Standard q/me=1
-qe = np.pi*(xmax**2 - xmin**2)*wpe*wpe/(nptcl*qme)  # Electric Charge of an Electron
+wpe = 1.0
+wce0 = -1.0
+vth = 0.1
+qme = -1.0                      # Normalized electron q/m
+qe = np.pi*(xmax**2 - xmin**2)\
+    *wpe*wpe/(nptcl*qme)        # Electron macroparticle charge
 
 # ===============================
 # Ion
 # ===============================
-mi = 10                         # Ion Mass mi/me
-wci0 = - wce0/mi                # Gyro Frequency
-wpi = wpe/np.sqrt(mi)           # Plasma Frequency
-vthi = vth/np.sqrt(mi)          # Thermal Speed
-qmi = - qme/mi                  # Electron Standard q/mi
-qi = - qe                       # Electric Charge
+mass_ratio = 10.0              # mi/me
+temp_ratio = 0.1                # Ti/Ti
+Z = 1                           # Ion charge state
+qmi = Z/mass_ratio              # Normalized ion q/m
+qi = - qe                       # Ion macroparticle charge
+wpi = wpe*np.sqrt(Z/mass_ratio)
+wci0 = -wce0*Z/mass_ratio
+vthi = vth*np.sqrt(temp_ratio/mass_ratio)
 
 # ===============================
 # Others
@@ -76,26 +80,12 @@ Tmax = 6
 
 
 if __name__ == "__main__":
-    r = np.linspace(xmin, xmax, nx + 1)
-    th = np.arange(ny + 1) * dy
-    R, TH = np.meshgrid(r, th, indexing="ij")
-    X = R * np.cos(TH)
-    Y = R * np.sin(TH)
-
-    plt.figure(figsize=(8, 8))
-
-    # Radial grid lines
-    plt.plot(X, Y, color="black", linewidth=0.3)
-
-    # Azimuthal grid lines
-    plt.plot(X.T, Y.T, color="black", linewidth=0.3)
-
-    plt.xlabel(r"$x$", fontsize=20)
-    plt.ylabel(r"$y$", fontsize=20)
-    plt.tick_params(labelsize=15)
-
-    plt.axis("equal")
-    plt.tight_layout()
-    plt.show()
-    print('xmin:', xmin, 'xmax:', xmax, 'len:', xmax - xmin)
-    print('dx:', dx, 'nx:', nx, 'dy:', dy, 'ny:', ny, 'nt:', nt, 'dt:', dt)
+    from viz import plot_mesh, plot_cfl, numerical_diagnostics
+    # plot_mesh(xmin, xmax, nx, ny, dy)
+    # plot_cfl()
+    # numerical_diagnostics(xmin, xmax, nx, ny, dt, nt, wpe, wce0, vth, nptcl,
+    #     mass_ratio, temp_ratio,Z=Z)
+    ij = np.arange(x0, x0+nx+1, 1)
+    print('ij =', ij)
+    j0 = np.minimum(ij - x0, nx - 1)
+    print('j0 =', j0)
