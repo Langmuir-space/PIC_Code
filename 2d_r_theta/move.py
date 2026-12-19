@@ -8,7 +8,7 @@ def weighting(x, y, dr_shift, dth_shift):
     # ===============================
     # Radial weighting (SSC)
     # ===============================
-    ij = np.floor(x - dr_shift).astype(np.int64)
+    ij = np.floor(x - dr_shift).astype(np.int64)    # ij.shape = (nptcl,)
 
     # Radial index
     if dr_shift == 0.0:
@@ -20,17 +20,17 @@ def weighting(x, y, dr_shift, dth_shift):
 
     j1 = j0 + 1
 
-    rL = ij + dr_shift
+    rL = ij + dr_shift                              # rL.shape = (nptcl,)
     delta = x - rL
 
-    sr = delta*(delta + 2*rL)/(2*rL + 1)
+    sr = delta*(delta + 2*rL)/(2*rL + 1)            # sr.shape = (nptcl,)
 
     # ===============================
     # Azimuthal weighting
     # ===============================
-    ik = np.floor(y - dth_shift).astype(np.int64)
+    ik = np.floor(y - dth_shift).astype(np.int64)   # ik.shape = (nptcl,)
 
-    st = y - (ik + dth_shift)
+    st = y - (ik + dth_shift)                       # st.shape = (nptcl,)
 
     k0 = ik % ny
     k1 = (ik + 1) % ny
@@ -38,7 +38,7 @@ def weighting(x, y, dr_shift, dth_shift):
     # ===============================
     # 2D weighting
     # ===============================
-    w00 = (1.0 - sr)*(1.0 - st)
+    w00 = (1.0 - sr)*(1.0 - st)                     # w00.shape = (nptcl,)
     w10 = sr*(1.0 - st)
     w01 = (1.0 - sr)*st
     w11 = sr*st
@@ -48,10 +48,10 @@ def weighting(x, y, dr_shift, dth_shift):
 
 def interpolate(field, weights):
 
-    j0, j1, k0, k1, w00, w10, w01, w11 = weights
+    j0, j1, k0, k1, w00, w10, w01, w11 = weights    # weights.shape = (8, nptcl)
 
     field_pt = (
-          w00*field[j0, k0]
+          w00*field[j0, k0]                         # field_pt.shape = (nptcl,)
         + w10*field[j1, k0]
         + w01*field[j0, k1]
         + w11*field[j1, k1]
@@ -67,7 +67,7 @@ def move(vx0, vy0, vz0, gamma0, ae, tx, tz, x, y,
     # ===============================
     # Weighting for Yee grids
     # ===============================
-    w00 = weighting(x, y, 0.0, 0.0)
+    w00 = weighting(x, y, 0.0, 0.0)                 # w00.shape = (8, nptcl)
     w10 = weighting(x, y, 0.5, 0.0)
     w01 = weighting(x, y, 0.0, 0.5)
     w11 = weighting(x, y, 0.5, 0.5)
@@ -75,7 +75,7 @@ def move(vx0, vy0, vz0, gamma0, ae, tx, tz, x, y,
     # ===============================
     # Electric field at particles
     # ===============================
-    aexpt = ae*interpolate(ex, w10)
+    aexpt = ae*interpolate(ex, w10)                 # aexpt.shape = (nptcl,)
     aeypt = ae*interpolate(ey, w01)
     aezpt = ae*interpolate(ez, w00)
 
@@ -100,7 +100,7 @@ def move(vx0, vy0, vz0, gamma0, ae, tx, tz, x, y,
     # Magnetic rotation
     # ===============================
     dcg = 1. / gamma
-    abxpt = dcg*tx
+    abxpt = dcg*abxpt
     abypt = dcg*abypt
     abzpt = dcg*abzpt
 

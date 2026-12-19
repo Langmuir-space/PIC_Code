@@ -98,7 +98,7 @@ def efield_bc(ex, ey):
 
 def electric_field(phi):
     # ===============================
-    # phi(nx+1, ny), Ex(nx, ny), Ey(nx+1, ny)
+    # phi(nx+1, ny), Ex(nx+2, ny), Ey(nx+1, ny)
     # ===============================
     # Radial electric field
     ex = np.zeros((nx+2, ny))

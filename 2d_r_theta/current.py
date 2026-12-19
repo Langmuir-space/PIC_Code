@@ -1,55 +1,45 @@
 import numpy as np
-from params import nx, x0, vj
+from params import nx, ny, vjk, vjhk
+from move import weighting
 from numba import njit
 
 
-def curnt(x, v, q):
-
-    curnt = np.zeros(nx + 1)
-    ij = np.floor(x).astype(np.int64)
-    ij1 = ij + 1
-    area = 2*ij + 1
-    delta = x - ij
-    wL = delta*(delta + 2*ij)/area
-    wR = 1.0 - wL
-
-    np.add.at(curnt, ij-x0, q*wR*v)
-    np.add.at(curnt, ij1-x0, q*wL*v)
-
-    curnt /= vj
-
-    return curnt
-
-
 @njit(cache=True, fastmath=False)
-def deposit(x, vy, vz, q):
-    jy = np.zeros(nx + 1)
-    jz = np.zeros(nx + 1)
-    rho = np.zeros(nx + 1)
+def scatter(F, f, weights):
 
-    for k in range(x.size):
-        ij = int(np.floor(x[k]))
-        delta = x[k] - ij
+    j0, j1, k0, k1, w00, w10, w01, w11 = weights
 
-        wL = delta*(delta + 2*ij)/(2*ij + 1)
-        wR = 1.0 - wL
+    for p in range(f.size):
 
-        pos = ij - x0
+        F[j0[p], k0[p]] += f[p]*w00[p]
+        F[j1[p], k0[p]] += f[p]*w10[p]
+        F[j0[p], k1[p]] += f[p]*w01[p]
+        F[j1[p], k1[p]] += f[p]*w11[p]
 
-        if pos < 0 or pos + 1 > nx:
-            raise IndexError('particle outside deposition grid')
+    return F
 
-        qL = q*wR
-        qR = q*wL
 
-        # Left grid
-        jy[pos] += qL*vy[k]
-        jz[pos] += qL*vz[k]
-        rho[pos] += qL
+def deposit(x, y, vx, vy, vz, q):
+    jx = np.zeros((nx + 2, ny))     # jx(j+0.5, k)
+    jy = np.zeros((nx + 1, ny))     # jy(j, k+0.5)
+    jz = np.zeros((nx + 1, ny))     # jz(j, k)
+    rho = np.zeros((nx + 1, ny))    # rho(j, k)
 
-        # Right grid
-        jy[pos+1] += qR*vy[k]
-        jz[pos+1] += qR*vz[k]
-        rho[pos+1] += qR
+    # Grid indices and weights
+    w00 = weighting(x, y, 0.0, 0.0)
+    w10 = weighting(x, y, 0.5, 0.0)
+    w01 = weighting(x, y, 0.0, 0.5)
 
-    return jy/vj, jz/vj, rho/vj
+    # Charge deposition
+    rho = scatter(rho, np.full(x.size, q), w00)
+
+    # Current deposition
+    jx = scatter(jx, q*vx, w10)
+    jy = scatter(jy, q*vy, w01)
+    jz = scatter(jz, q*vz, w00)
+
+    # Normalize by grid volume
+    V = vjk[:, None]
+    Vh = vjhk[:, None]
+
+    return jx/Vh, jy/V, jz/V, rho/V

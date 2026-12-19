@@ -35,10 +35,8 @@ dtdr = dt / dx
 
 # Volume elements
 index = np.arange(x0, x0+nx+1, 1)
-vj = 2*np.pi*index*dx**2
-if index[0] == 0:
-    vj[0] = 0.25*np.pi*dx**2
-
+vjk = index*dx**2*dy                    # integer grid volume elements
+vjhk = (index + 0.5)*dx**2*dy           # half grid volume elements
 
 # ===============================
 # Electron
@@ -85,7 +83,5 @@ if __name__ == "__main__":
     # plot_cfl()
     # numerical_diagnostics(xmin, xmax, nx, ny, dt, nt, wpe, wce0, vth, nptcl,
     #     mass_ratio, temp_ratio,Z=Z)
-    ij = np.arange(x0, x0+nx+1, 1)
-    print('ij =', ij)
-    j0 = np.minimum(ij - x0, nx - 1)
-    print('j0 =', j0)
+    print(vjk)
+    print(vjk[:, None])
