@@ -144,7 +144,7 @@ def main():
         # ======================================
         ex, phi = field_ex(rho)
         if it == 0:
-            by_new, bz_new = first_b(by, bz, ey, ez)
+            bx_new, by_new, bz_new = first_b(ex, ey, ez, bx, by, bz, jy, jz)
         by_old, bz_old = by_new.copy(), bz_new.copy()
         ey, ez, by_new, bz_new = ftdt(ey, ez, by_new, bz_new, jy, jz)
         by = 0.5*(by_old + by_new)

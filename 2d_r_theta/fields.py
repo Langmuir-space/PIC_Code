@@ -1,30 +1,7 @@
 import numpy as np
-from params import nx, dx, dy, dt, dtdr, index, r
+from params import nx, dx, dy, dt, dtdr, index, r, rh
 from poisson import tdma_pre
 import matplotlib.pyplot as plt
-
-if index[0] == 0:
-    a = np.zeros(nx)
-    b = np.zeros(nx)
-    c = np.zeros(nx)
-    a[0] = 0
-    a[1:] = - (1 - 1/(2*index[1:-1]))
-    b[0] = 4
-    b[1:] = 2
-    c[0] = -4
-    c[1:] = - (1 + 1/(2*index[1:-1]))
-    c[-1] = 0
-else:
-    a = np.zeros(nx-1)
-    b = np.zeros(nx-1)
-    c = np.zeros(nx-1)
-    a[0] = 0
-    a[1:] = - (1 - 1/(2*index[2:-1]))
-    b[:] = 2
-    c[:-1] = - (1 + 1/(2*index[1:-2]))
-    c[-1] = 0
-
-bp, cp = tdma_pre(a, b, c)
 
 
 def field_energy(ex, ey, ez, by, bz):
@@ -32,87 +9,116 @@ def field_energy(ex, ey, ez, by, bz):
         np.sum(by**2), np.sum(bz**2)
 
 
-def first_b(by, bz, ey, ez):
-    by[1:-1] += 0.5*dtdr*(ez[1:] - ez[:-1])
-    by[0] = (index[0] - 0.5)/(index[0] + 0.5)*by[1]
-    by[-1] = (index[-1] + 0.5)/(index[-1] - 0.5)*by[-2]
-    bz[1:-1] += - 0.5*dtdr*(index[1:]*ey[1:] - index[:-1]*ey[:-1])/(index[:-1] + 0.5)
-    bz[0] = bz[1]; bz[-1] = bz[-2]
-    return by, bz
+def efield_bc_te(ex, ey, rho):
 
-
-def ftdt(ey, ez, by, bz, jy, jz):
-
-    ey[1:-1] += - dtdr*(bz[2:-1] - bz[1:-2]) - dt*jy[1:-1]
-    ez[1:-1] += dtdr*((index[1:-1] + 0.5)*by[2:-1] - (index[1:-1] - 0.5)*by[1:-2])/index[1:-1] - dt*jz[1:-1]
-    ey[0] = 0; ey[-1] = 0
-    ez[-1] = 0; ez[0] = 0
-
-    by[1:-1] += dtdr*(ez[1:] - ez[:-1])
-    by[0] = (index[0] - 0.5)/(index[0] + 0.5)*by[1]
-    by[-1] = (index[-1] + 0.5)/(index[-1] - 0.5)*by[-2]
-    bz[1:-1] += - dtdr*(index[1:]*ey[1:] - index[:-1]*ey[:-1])/(index[:-1] + 0.5)
-    bz[0] = bz[1]; bz[-1] = bz[-2]
-
-    return ey, ez, by, bz
-
-
-def ftdt_ex(ex, jx):
-    ex += - dt*jx
-    ex[0] = 0; ex[-1] = 0
-    return ex
-
-
-def convert(byh, bzh):
-    by = np.zeros(nx + 1)
-    bz = np.zeros(nx + 1)
-    by[1:-1] = ((index[1:-1] + 0.5)*byh[1:] + (index[1:-1] - 0.5)*byh[:-1])/(2*index[1:-1])
-    bz[1:-1] = (bzh[1:] + bzh[:-1])/2
-    by[0] = (index[0] - 0.5)/(index[0] + 0.5)*by[1]
-    by[-1] = (index[0] + 0.5)/(index[0] - 0.5)*by[-2]
-    bz[0] = bz[1]; bz[-1] = bz[-2]
-    # by[0] = (1 + 2*dtdr)*by[0] - 2*dtdr*by[1]
-    # by[-1] = (1 - 2*dtdr)*by[-1] + 2*dtdr*by[-2]
-    # bz[0] = (1 + 2*dtdr)*bz[0] - 2*dtdr*bz[1]
-    # bz[-1] = (1 - 2*dtdr)*bz[-1] + 2*dtdr*bz[-2]
-    return by, bz
-
-
-def efield_bc(ex, ey):
-
-    # ===============================
-    # Tangential electric fields
-    # ===============================
     ey[0, :] = 0.0
     ey[-1, :] = 0.0
 
-    # ===============================
-    # Radial electric field
-    # Ghost grids
-    # ===============================
-    ex[0, :] = ex[1, :]
-    ex[-1, :] = ex[-2, :]
+    ex[0, :] = (rh[1]*ex[1, :] - r[0]*dx*rho[0, :])/rh[0]
+    ex[-1, :] = (rh[-2]*ex[-2, :] + r[-1]*dx*rho[-1, :])/rh[-1]
 
     return ex, ey
 
 
-def electric_field(phi):
+def efield_bc_tm(ez):
+
+    ez[0, :] = 0.0
+    ez[-1, :] = 0.0
+
+    return ez
+
+
+def bfield_bc_te(bz, jy):
+
+    bz[0, :] = bz[1, :] + dx*jy[0, :]
+    bz[-1, :] = bz[-2, :] - dx*jy[-1, :]
+
+    return bz
+
+
+def bfield_bc_tm(bx, by, jz):
+
+    bx[0, :] = 0
+    bx[-1, :] = 0
+
+    by[0, :] = (rh[1]*by[1, :] - r[0]*dx*jz[0, :])/rh[0]
+    by[-1, :] = (rh[-2]*by[-2, :] + r[-1]*dx*jz[-1, :])/rh[-1]
+
+    return bx, by
+
+
+def electric_field(phi, rho):
     # ===============================
     # phi(nx+1, ny), Ex(nx+2, ny), Ey(nx+1, ny)
     # ===============================
     # Radial electric field
-    ex = np.zeros((nx+2, ny))
+    ex = np.zeros((nx + 2, ny))
     ex[1:-1, :] = -(phi[1:, :] - phi[:-1, :])/dx
 
     # Azimuthal electric field
     ey = -(np.roll(phi, -1, axis=1) - phi) / (r[:, None] * dy)
 
     # boundary conditions
-    ex, ey = efield_bc(ex, ey)
+    ex, ey = efield_bc_te(ex, ey, rho)
 
     return ex, ey
 
 
+def first_b(ex, ey, ez, bx, by, bz, jy, jz):
+
+    dt2 = 0.5*dt
+    bx += - dt2*(np.roll(ez, -1, axis=1) - ez)/(r[:, None]*dy)
+    by[1:-1, :] += dt2*(ez[1:, :] - ez[:-1, :])/dx
+    bz[1:-1, :] += - dt2*(r[1:, None]*ey[1:, :] - r[:-1, None]*ey[:-1, :])/(rh[1:-1, None]*dx) \
+        + dt2*(np.roll(ex[1:-1, :], -1, axis=1) - ex[1:-1, :])/(rh[1:-1, None]*dy)
+
+    # bondary conditions
+    bx, by = bfield_bc_tm(bx, by, jz)
+    bz = bfield_bc_te(bz, jy)
+
+    return bx, by, bz
+
+
+def fdtd_te(ex, ey, bz, jx, jy, rho):
+    # ex (nx+2, ny), ey (nx+1, ny), bz (nx+2, ny)
+    # jx (nx+2, ny), jy (nx+1, ny)
+
+    ex[1:-1, :] += dt*(bz[1:-1, :] - np.roll(bz[1:-1, :], 1, axis=1))/(rh[1:-1, None]*dy) \
+        - dt*jx[1:-1, :]
+    ey[1:-1, :] += - dt*(bz[2:-1, :] - bz[1:-2, :])/dx - dt*jy[1:-1, :]
+
+    # boundary conditions
+    ex, ey = efield_bc_te(ex, ey, rho)
+
+    bz[1:-1, :] += - dt*(r[1:, None]*ey[1:, :] - r[:-1, None]*ey[:-1, :])/(rh[1:-1, None]*dx) \
+        + dt*(np.roll(ex[1:-1, :], -1, axis=1) - ex[1:-1, :])/(rh[1:-1, None]*dy)
+
+    # boundary conditions
+    bz = bfield_bc_te(bz, jy)
+
+    return ex, ey, bz
+
+
+def fdtd_tm(ez, bx, by, jz):
+    # ez (nx+1, ny), bx (nx+1, ny), by (nx+2, ny)
+    # jz (nx+1, ny)
+
+    ez[1:-1, :] += dt*(rh[2:-1, None]*by[2:-1, :] - rh[1:-2, None]*by[1:-2, :])/(r[1:-1, None]*dx) \
+        - dt*(bx[1:-1, :] - np.roll(bx[1:-1, :], 1, axis=1))/(r[1:-1, None]*dy) - dt*jz[1:-1, :]
+
+    # boundary conditions
+    ez = efield_bc_tm(ez)
+
+    bx += - dt*(np.roll(ez, -1, axis=1) - ez)/(r[:, None]*dy)
+    by[1:-1, :] += dt*(ez[1:, :] - ez[:-1, :])/dx
+
+    # bondary conditions
+    bx, by = bfield_bc_tm(bx, by, jz)
+
+    return ez, bx, by   
+
+
+    
 if __name__ == "__main__":
     from poisson import poisson_solve, poisson_pre
     from params import r, dx, dy, dt, th, dtdr, index, xmin, xmax, nx, ny, R, TH
@@ -155,7 +161,7 @@ if __name__ == "__main__":
     phi_m = np.fft.fft(phi, axis=1) / ny
     modes_plot = np.fft.fftshift(modes)
     amp = np.fft.fftshift(np.abs(phi_m), axes=1)
-    ex, ey = electric_field(phi)
+    ex, ey = electric_field(phi, rho)
 
     ex_max_error = np.max(np.abs(ex[1:-1, :] - ex_exact))
     ey_max_error = np.max(np.abs(ey - ey_exact))

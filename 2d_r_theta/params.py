@@ -12,6 +12,7 @@ dx = 0.1
 nx = int(round((xmax - xmin) / dx))
 x0 = int(round(xmin / dx))
 r = np.linspace(xmin, xmax, nx + 1)
+rh = np.linspace(xmin-0.5*dx, xmax+0.5*dx, nx + 2)
 
 # Azimuthal grid
 ny = 2**8
@@ -35,8 +36,10 @@ dtdr = dt / dx
 
 # Volume elements
 index = np.arange(x0, x0+nx+1, 1)
-vjk = index*dx**2*dy                    # integer grid volume elements
-vjhk = (index + 0.5)*dx**2*dy           # half grid volume elements
+vjk = r*dx*dy                    # integer grid volume elements
+vjk[0] = (r[0]*dx/2 + dx**2/8)*dy
+vjk[-1] = (r[-1]*dx/2 - dx**2/8)*dy
+vjhk = rh*dx*dy           # half grid volume elements
 
 # ===============================
 # Electron
@@ -83,5 +86,6 @@ if __name__ == "__main__":
     # plot_cfl()
     # numerical_diagnostics(xmin, xmax, nx, ny, dt, nt, wpe, wce0, vth, nptcl,
     #     mass_ratio, temp_ratio,Z=Z)
-    print(vjk)
-    print(vjk[:, None])
+    print('vjk', vjk)
+    print(np.sum(vjk)*ny, np.pi*(xmax**2 - xmin**2))
+    print(vjk.shape, vjhk.shape)
