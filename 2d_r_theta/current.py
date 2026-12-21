@@ -75,3 +75,11 @@ if __name__ == "__main__":
     print(f'Particle charge = {Qi_particle:.15e}')
     print(f'Grid charge     = {Qi_grid:.15e}')
     print(f'Relative error  = {errori:.15e}')
+
+    from params import ny
+
+    V_total = np.sum(vjk)*ny
+
+    rho_ave = np.sum(rho_e*vjk[:, None])/V_total
+
+    print(f'Average charge density = {rho_ave:.15e}')

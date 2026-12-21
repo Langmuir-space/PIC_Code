@@ -150,7 +150,7 @@ def push(x, y, vx, vy):
     return x_new, y_new, vx_new, vy_new
 
 
-def ptcle_bc(x, vx):
+def ptcle_bc(x, y, vx):
 
     mask_in = (x < x0) | ((x == x0) & (vx < 0))
     x[mask_in] = 2*x0 - x[mask_in]
@@ -160,4 +160,6 @@ def ptcle_bc(x, vx):
     x[mask_out] = 2*(nx + x0) - x[mask_out]
     vx[mask_out] = - vx[mask_out]
 
-    return x, vx
+    y = np.mod(y, ny)
+
+    return x, y, vx

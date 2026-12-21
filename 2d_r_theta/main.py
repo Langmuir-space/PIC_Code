@@ -1,44 +1,56 @@
 import numpy as np
 import os
-from params import nx, nt, qme, qmi, dt, qe, qi, save_path, flag, dx, index
-from move import move, push
-from fields import field_energy, field_ex, ftdt, ftdt_ex, first_b
-from utils import make_dic
-from viz import save_field_plot, save_animation, save_phase_speed, save_dispersion
-from poisson import setrho
 import time
-from input import x_ini, vx0, vy0, vz0, xi_ini, vxi0, vyi0, vzi0, \
-    gamma0, gammai0, ake0, aki0, bx0, bz0
-from boundary import ptcle_bc
-from current import deposit
 import matplotlib.pyplot as plt
+
+from params import (nx, ny, nt, qme, qmi, dt, mode,
+                    qe, qi, save_path, flag, dx, dy, index)
+from move import move, push, ptcle_bc
+from fields import (field_energy, es_field, fdtd_te, fdtd_tm, 
+                    first_b, poisson_corrector)
+from utils import make_dic
+from current import deposit
+from input import (x_ini, y_ini, vx0, vy0, vz0, xi_ini, yi_ini, vxi0, vyi0, vzi0, 
+                   gamma0, gammai0, ake0, aki0, bx0, bz0)
 
 
 def main():
     # ====================================
     # Load Initial Condition
     # ====================================
-    x, vx, vy, vz, xi, vxi, vyi, vzi, gamma, gammai, ake, aki = \
-        x_ini, vx0, vy0, vz0, xi_ini, vxi0, vyi0, vzi0, gamma0, gammai0, ake0, aki0
+    x, y = x_ini.copy(), y_ini.copy()
+    vx, vy, vz = vx0.copy(), vy0.copy(), vz0.copy()
+
+    xi, yi = xi_ini.copy(), yi_ini.copy()
+    vxi, vyi, vzi = vxi0.copy(), vyi0.copy(), vzi0.copy()
+
+    gamma, gammai = gamma0.copy(), gammai0.copy()
+    ake, aki = ake0, aki0
 
     # ====================================
     # Array Initialization
     # ====================================
-    ex = np.zeros(nx + 1)
-    ey = np.zeros(nx + 1)
-    ez = np.zeros(nx + 1)
-    by = np.zeros(nx + 2)
-    bz = np.zeros(nx + 2)
-    phi = np.zeros(nx + 1)
+    ex = np.zeros((nx + 2, ny))
+    ey = np.zeros((nx + 1, ny))
+    ez = np.zeros((nx + 1, ny))
+
+    bx = np.zeros((nx + 1, ny))
+    by = np.zeros((nx + 2, ny))
+    bz = np.zeros((nx + 2, ny))
+
+    jy = np.zeros((nx + 1, ny))
+    jz = np.zeros((nx + 1, ny))
+
+    phi = np.zeros((nx + 1, ny))
 
     # ====================================
-    # Fields at t = 0
+    # Electric field at t = 0
     # ====================================
-    rhoe = setrho(x, qe)
-    rhoi = setrho(xi, qi)
+    _, _, _, rhoe = deposit(x, y, vx, vy, vz, qe)
+    _, _, _, rhoi = deposit(xi, yi, vxi, vyi, vzi, qi)
+
     rho = rhoe + rhoi
-    ex, phi = field_ex(rho)
-    # ex2, ey2, ez2, by2, bz2 = field_energy(ex, ey, ez, by, bz)
+    ex, ey = es_field(rho)
 
     # ======================================================
     # Make Save Array at t = nΔt (veloity at t = (n-1/2)Δt)
@@ -53,16 +65,23 @@ def main():
     # ====================================
     # Velocity at t = -Δt/2
     # ====================================
-    ae = 0.5*qme*(-dt/2); tx = ae*bx0; tz = ae*bz0
+    ae = 0.5*qme*(- dt/2); tx = ae*bx0; tz = ae*bz0
     vx, vy, vz, gamma, ake = move(
-        vx, vy, vz, gamma, ae, tx, tz, x, ex, ey, ez, by, bz)
+        vx, vy, vz, gamma, ae, tx, tz, x, y, ex, ey, ez, bx, by, bz)
 
-    ai = 0.5*qmi*(-dt/2); txi = ai*bx0; tzi = ai*bz0
+    ai = 0.5*qmi*(- dt/2); txi = ai*bx0; tzi = ai*bz0
     vxi, vyi, vzi, gammai, aki = move(
-        vxi, vyi, vzi, gammai, ai, txi, tzi, xi, ex, ey, ez, by, bz)
+        vxi, vyi, vzi, gammai, ai, txi, tzi, xi, yi, ex, ey, ez, bx, by, bz)
 
     ae = 0.5*qme*dt; tx = ae*bx0; tz = ae*bz0
     ai = 0.5*qmi*dt; txi = ai*bx0; tzi = ai*bz0
+
+    # ====================================
+    # Magnetic field at t = dt/2
+    # ====================================
+    if mode == "EM":
+        bx_half, by_half, bz_half = \
+            first_b(ex, ey, ez, bx.copy(), by.copy(), bz.copy(), jy, jz)
 
     # ===========================================================
     # Save positions and fields at t = 0 (veloity at t = -Δt/2)
@@ -72,7 +91,7 @@ def main():
     #              "vz": vz, "vxi": vxi, "vyi": vyi, "vzi": vzi, "rhoe": rhoe,
     #              "rhoi": rhoi, "rhoei": rho, "ake": ake, "aki": aki,
     #              "ex2": ex2, "ey2": ey2, "ez2": ez2, "by2": by2, "bz2": bz2}
-    save_vars = {"ex": ex, "ey": ey, "ez": ez,
+    save_vars = {"ex": ex, "ey": ey, "ez": ez, "bx": bx,
                  "by": by, "bz": bz, "phi": phi, "rhoe": rhoe,
                  "rhoi": rhoi, "rhoei": rho}
 
@@ -101,56 +120,62 @@ def main():
         # Velocity at t = (n + 1/2)Δt
         # =========================================
         vx, vy, vz, gamma, ake = move(
-            vx, vy, vz, gamma, ae, tx, tz, x, ex, ey, ez, by, bz)
+            vx, vy, vz, gamma, ae, tx, tz, x, y, ex, ey, ez, bx, by, bz)
 
         vxi, vyi, vzi, gammai, aki = move(
-            vxi, vyi, vzi, gammai, ai, txi, tzi, xi, ex, ey, ez, by, bz)
+            vxi, vyi, vzi, gammai, ai, txi, tzi, xi, yi, ex, ey, ez, bx, by, bz)
 
-        # ===============================================================
-        # Push and Update Particle Position and Velocity at t = (n + 1)Δt
-        # ===============================================================
-        x_old = x
-        vx_old = vx
-        vy_old = vy
-        vz_old = vz
-        x, vx, vy = push(x_old, vx_old, vy_old)
+        # ====================================
+        # Save old particle quantities
+        # ====================================
+        x_old = x.copy(); y_old = y.copy()
+        vx_old = vx.copy(); vy_old = vy.copy(); vz_old = vz.copy()
 
-        xi_old = xi
-        vxi_old = vxi
-        vyi_old = vyi
-        vzi_old = vzi
-        xi, vxi, vyi = push(xi_old, vxi_old, vyi_old)
+        xi_old = xi.copy(); yi_old = yi.copy()
+        vxi_old = vxi.copy(); vyi_old = vyi.copy(); vzi_old = vzi.copy()
 
-        # ===============================================================
-        # Particle Boundary Conditions at t = (n + 1)Δt
-        # ===============================================================
-        x, vx = ptcle_bc(x, vx)
-        xi, vxi = ptcle_bc(xi, vxi)
+        # ====================================
+        # Push particles
+        # ====================================
+        x, y, vx, vy = push(x, y, vx, vy)
+        xi, yi, vxi, vyi = push(xi, yi, vxi, vyi)
+
+        # ====================================
+        # Particle boundary conditions
+        # ====================================
+        x, y, vx = ptcle_bc(x, y, vx)
+        xi, yi, vxi = ptcle_bc(xi, yi, vxi)
 
         # ===============================================================
         # Current density at t = (n + 1/2)Δt at x = i
         # ===============================================================
+        jxe_old, jye_old, jze_old, _ = deposit(x_old, y_old, vx_old, vy_old, vz_old, qe)
+        jxe_new, jye_new, jze_new, rhoe = deposit(x, y, vx, vy, vz, qe)
+        jxi_old, jyi_old, jzi_old, _ = deposit(xi_old, yi_old, vxi_old, vyi_old, vzi_old, qi)
+        jxi_new, jyi_new, jzi_new, rhoi = deposit(xi, yi, vxi, vyi, vzi, qi)
+        jx = 0.5*(jxe_old + jxi_old + jxe_new + jxi_new)
+        jy = 0.5*(jye_old + jyi_old + jye_new + jyi_new)
+        jz = 0.5*(jze_old + jzi_old + jze_new + jzi_new)
 
-        jye_old, jze_old, _ = deposit(x_old, vy_old, vz_old, qe)
-        jye_new, jze_new, rhoe = deposit(x, vy, vz, qe)
-        jyi_old, jzi_old, _ = deposit(xi_old, vyi_old, vzi_old, qi)
-        jyi_new, jzi_new, rhoi = deposit(xi, vyi, vzi, qi)
-        jy = 0.5*((jye_old + jyi_old) + (jye_new + jyi_new))
-        jz = 0.5*((jze_old + jzi_old) + (jze_new + jzi_new))
+        # ====================================
+        # Charge density at t = (n + 1)Δt
+        # ====================================
         rho = rhoe + rhoi
 
         # ======================================
         # Field at t = (n + 1)Δt at x = i
         # ======================================
-        ex, phi = field_ex(rho)
-        if it == 0:
-            bx_new, by_new, bz_new = first_b(ex, ey, ez, bx, by, bz, jy, jz)
-        by_old, bz_old = by_new.copy(), bz_new.copy()
-        ey, ez, by_new, bz_new = ftdt(ey, ez, by_new, bz_new, jy, jz)
-        by = 0.5*(by_old + by_new)
-        bz = 0.5*(bz_old + bz_new)
-        # ey, ez, by, bz = ftdt(ey, ez, by, bz, jy, jz)
-        # ex = ftdt_ex(ex, jx)
+        if mode == 'ES':
+            ex, ey = es_field(rho)
+
+        elif mode == "EM":
+            bx_old, by_old, bz_old = bx_half.copy(), by_half.copy(), bz_half.copy()
+            ex, ey, bz_half = fdtd_te(ex, ey, bz_half, jx, jy, rho)
+            ez, bx_half, by_half = fdtd_tm(ez, bx_half, by_half, jz)
+            ex, ey = poisson_corrector(ex, ey, rho)
+            bx = 0.5*(bx_old + bx_half)
+            by = 0.5*(by_old + by_half)
+            bz = 0.5*(bz_old + bz_half)
 
         # ======================================
         # Save Into List
@@ -162,7 +187,7 @@ def main():
         #              "rhoe": rhoe, "rhoi": rhoi, "rhoei": rho, "ake": ake,
         #              "aki": aki, "ex2": ex2, "ey2": ey2, "ez2": ez2,
         #              "by2": by2, "bz2": bz2}
-        save_vars = {"ex": ex, "ey": ey, "ez": ez,
+        save_vars = {"ex": ex, "ey": ey, "ez": ez, "bx": bx,
                      "by": by, "bz": bz, "phi": phi, "rhoe": rhoe,
                      "rhoi": rhoi, "rhoei": rho}
 
@@ -178,9 +203,9 @@ def main():
     # Make Animation and Save Figures
     # ======================================
     # save_animation(save, index, dx, save_fig_path)
-    save_dispersion(save, index, dx, save_fig_path)
+    # save_dispersion(save, index, dx, save_fig_path)
     # save_phase_speed(vx, vy, vxi,vyi, save_fig_path)
-    save_field_plot(save, save_fig_path)
+    # save_field_plot(save, save_fig_path)
     # np.savetxt(os.path.join(save_fig_path, 'params.txt'), save['ex'], fmt='%.6e')
 
 

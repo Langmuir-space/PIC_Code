@@ -24,6 +24,3 @@ def make_dic(base_save_path):
 
     return save_text_path, save_fig_path
 
-
-def xpos_to_r(x):
-    return xmin + x*dx

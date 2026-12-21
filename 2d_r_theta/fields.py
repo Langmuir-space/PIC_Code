@@ -1,6 +1,6 @@
 import numpy as np
-from params import nx, dx, dy, dt, dtdr, index, r, rh
-from poisson import tdma_pre
+from params import nx, ny, dx, dy, dt, x0, r, rh
+from poisson import poisson_pre, poisson_solve
 import matplotlib.pyplot as plt
 
 
@@ -47,12 +47,14 @@ def bfield_bc_tm(bx, by, jz):
     return bx, by
 
 
-def electric_field(phi, rho):
+def es_field(rho):
     # ===============================
     # phi(nx+1, ny), Ex(nx+2, ny), Ey(nx+1, ny)
     # ===============================
     # Radial electric field
     ex = np.zeros((nx + 2, ny))
+    a, u_m, cp_m, modes = poisson_pre(spectral=False)
+    phi = poisson_solve(rho, a, u_m, cp_m)
     ex[1:-1, :] = -(phi[1:, :] - phi[:-1, :])/dx
 
     # Azimuthal electric field
@@ -115,7 +117,30 @@ def fdtd_tm(ez, bx, by, jz):
     # bondary conditions
     bx, by = bfield_bc_tm(bx, by, jz)
 
-    return ez, bx, by   
+    return ez, bx, by
+
+
+def divergence_e(ex, ey):
+    # div_ex, div_ey: (nx+1, ny), (j,k)
+    div_ex = (rh[1:, None] * ex[1:, :] - rh[:-1, None] * ex[:-1, :])/(r[:, None]*dx)
+    div_ey = (ey - np.roll(ey, 1, axis=1))/(r[:, None]*dy)
+
+    return div_ex + div_ey
+
+
+def poisson_corrector(ex, ey, rho):
+
+    div_e = divergence_e(ex, ey)
+    rho_corr = rho - div_e
+
+    # Solve correction potential
+    dex, dey = es_field(rho_corr)
+
+    # Correct electric fields
+    ex += dex
+    ey += dey
+
+    return ex, ey
 
 
     
@@ -161,16 +186,22 @@ if __name__ == "__main__":
     phi_m = np.fft.fft(phi, axis=1) / ny
     modes_plot = np.fft.fftshift(modes)
     amp = np.fft.fftshift(np.abs(phi_m), axes=1)
-    ex, ey = electric_field(phi, rho)
+    ex, ey = es_field(rho)
 
     ex_max_error = np.max(np.abs(ex[1:-1, :] - ex_exact))
     ey_max_error = np.max(np.abs(ey - ey_exact))
 
-    print(f"Er max error     = {ex_max_error:.6e}")
-    print(f"Etheta max error = {ey_max_error:.6e}")
-    print('pha.shape =', phi.shape)
-    print('ex.shape =', ex.shape)
-    print('ey.shape =', ey.shape)
+    # print(f"Er max error     = {ex_max_error:.6e}")
+    # print(f"Etheta max error = {ey_max_error:.6e}")
+    # print('pha.shape =', phi.shape)
+    # print('ex.shape =', ex.shape)
+    # print('ey.shape =', ey.shape)
+    r = (x0 + np.arange(nx + 1)) * dx
+    rh = (x0 + np.arange(nx + 2) - 0.5) * dx
+
+    print('r', r)
+    print('rh', rh)
+
 
     # plot_field(r, th, phi_exact, phi, label=r"$\phi$")
     # plot_field(r_half, th, ex_exact, ex, label=r"$E_r$")

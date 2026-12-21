@@ -41,6 +41,9 @@ vjk[0] = (r[0]*dx/2 + dx**2/8)*dy
 vjk[-1] = (r[-1]*dx/2 - dx**2/8)*dy
 vjhk = rh*dx*dy           # half grid volume elements
 
+# ES or EM
+mode = "ES"
+
 # ===============================
 # Electron
 # ===============================
