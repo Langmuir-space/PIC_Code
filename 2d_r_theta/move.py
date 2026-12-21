@@ -148,3 +148,16 @@ def push(x, y, vx, vy):
     vy_new = -np.sin(alpha)*vx + np.cos(alpha)*vy
 
     return x_new, y_new, vx_new, vy_new
+
+
+def ptcle_bc(x, vx):
+
+    mask_in = (x < x0) | ((x == x0) & (vx < 0))
+    x[mask_in] = 2*x0 - x[mask_in]
+    vx[mask_in] = - vx[mask_in]
+
+    mask_out = (x > x0 + nx) | ((x == x0 + nx) & (vx > 0))
+    x[mask_out] = 2*(nx + x0) - x[mask_out]
+    vx[mask_out] = - vx[mask_out]
+
+    return x, vx
