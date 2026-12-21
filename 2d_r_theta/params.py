@@ -29,7 +29,7 @@ dt = cfl / np.sqrt(1.0/dx**2 + 1.0/(xmin*dy)**2)
 theta = 90
 
 # Particle number
-nptcl = 2**17
+nptcl = 2**14
 
 # ratio of time step to radial grid spacing
 dtdr = dt / dx
