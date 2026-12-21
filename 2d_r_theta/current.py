@@ -43,3 +43,35 @@ def deposit(x, y, vx, vy, vz, q):
     Vh = vjhk[:, None]
 
     return jx/Vh, jy/V, jz/V, rho/V
+
+
+if __name__ == "__main__":
+
+    from input import x_ini, y_ini, vx0, vy0, vz0, xi_ini, yi_ini, vxi0, vyi0, vzi0
+    from params import nptcl, qe, vjk, qi
+
+    # Initial charge and current density
+    jx_e, jy_e, jz_e, rho_e = deposit(
+        x_ini, y_ini, vx0, vy0, vz0, qe
+    )
+
+    jx_i, jy_i, jz_i, rho_i = deposit(
+        xi_ini, yi_ini, vxi0, vyi0, vzi0, qi
+    )
+
+    # Total charge
+    Q_particle = nptcl*qe
+    Q_grid = np.sum(rho_e*vjk[:, None])
+    Qi_particle = nptcl*qi
+    Qi_grid = np.sum(rho_i*vjk[:, None])
+
+    # Relative error
+    error = np.abs(Q_grid - Q_particle)/np.abs(Q_particle)
+    errori = np.abs(Qi_grid - Qi_particle)/np.abs(Qi_particle)
+
+    print(f'Particle charge = {Q_particle:.15e}')
+    print(f'Grid charge     = {Q_grid:.15e}')
+    print(f'Relative error  = {error:.15e}')
+    print(f'Particle charge = {Qi_particle:.15e}')
+    print(f'Grid charge     = {Qi_grid:.15e}')
+    print(f'Relative error  = {errori:.15e}')
