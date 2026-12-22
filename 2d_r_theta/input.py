@@ -41,6 +41,7 @@ if __name__ == '__main__':
 
     import matplotlib.pyplot as plt
     from params import dy, nx
+    import os
 
     # Cylindrical coordinates
     r_e = x_ini*dx
@@ -61,36 +62,91 @@ if __name__ == '__main__':
 
     th_plot = np.linspace(0, 2*np.pi, 1000)
 
-    fig, ax = plt.subplots(1, 2, figsize=(14, 7))
+    fig, ax = plt.subplots(figsize=(8, 8))
 
-    for a in ax:
+    # Radial grid
+    for rj in r_grid:
+        ax.plot(rj*np.cos(th_plot), rj*np.sin(th_plot),
+                color='black', lw=2.5, alpha=0.5)
 
-        # Radial grid
-        for rj in r_grid:
-            a.plot(rj*np.cos(th_plot), rj*np.sin(th_plot),
-                color='gray', lw=0.5, alpha=0.5)
+    # Azimuthal grid
+    for thk in th_grid:
+        ax.plot(r_grid*np.cos(thk), r_grid*np.sin(thk),
+                color='black', lw=2.5, alpha=0.5)
 
-        # Azimuthal grid
-        for thk in th_grid:
-            a.plot(r_grid*np.cos(thk), r_grid*np.sin(thk),
-                color='gray', lw=0.5, alpha=0.5)
+    # Electron distribution
+    ax.scatter(X_e, Y_e, s=1.5, color='blue')
 
-        a.set_xlabel(r'$x$', fontsize=20)
-        a.set_ylabel(r'$y$', fontsize=20)
+    # Plot settings
+    ax.set_xlabel(r'$x\ (\omega_{pe}/c)$', fontsize=25)
+    ax.set_ylabel(r'$y\ (\omega_{pe}/c)$', fontsize=25)
 
-        a.set_aspect('equal')
-        a.set_xlim(-xmax*1.05, xmax*1.05)
-        a.set_ylim(-xmax*1.05, xmax*1.05)
+    ax.set_aspect('equal')
+    ax.set_xlim(-xmax*1.05, xmax*1.05)
+    ax.set_ylim(-xmax*1.05, xmax*1.05)
 
-        a.tick_params(labelsize=15)
-
-    # Electron
-    ax[0].scatter(X_e, Y_e, s=0.2, color='blue')
-    ax[0].set_title('Electron', fontsize=25)
-
-    # Ion
-    ax[1].scatter(X_i, Y_i, s=0.2, color='red')
-    ax[1].set_title('Ion', fontsize=25)
+    ax.tick_params(labelsize=20)
 
     plt.tight_layout()
-    plt.show()
+
+    # Save figures
+    save_path = 'C:/Users/kasik/OneDrive - Kyushu University/myseminar/seminar_20261223'
+    plt.savefig(os.path.join(save_path, "fig4.png"), dpi=600, bbox_inches='tight')
+    plt.close()
+
+    fig, ax = plt.subplots(1, 2, figsize=(14, 6))
+
+    # ===============================
+    # Radial distribution (CDF)
+    # ===============================
+    r_sorted = np.sort(r_e)
+    cdf = np.arange(1, len(r_e)+1) / len(r_e)
+
+    r_theory = np.linspace(xmin, xmax, 1000)
+    cdf_theory = (r_theory**2 - xmin**2) / (xmax**2 - xmin**2)
+    pdf_r = 2*r_theory / (xmax**2 - xmin**2)
+
+    # ax[0].plot(r_sorted, cdf,
+    #         color='blue', lw=3, label='PIC')
+
+    ax[0].plot(r_theory, pdf_r,
+            color='blue', lw=2.5)
+
+    ax[0].set_xlabel(r'$r\ (\omega_{pe}/c)$', fontsize=25)
+    ax[0].set_ylabel('PDF', fontsize=25)
+
+    ax[0].set_xlim(xmin, xmax)
+    ax[0].set_ylim(0, None)
+    ax[0].set_yticks([0, 0.5, 1])
+
+    # ===============================
+    # Azimuthal distribution (PDF)
+    # ===============================
+    # ax[1].hist(th_e, bins=64,
+    #         range=(0, 2*np.pi),
+    #         density=True,
+    #         color='blue', alpha=0.5,
+    #         label='PIC')
+
+    ax[1].axhline(1/(2*np.pi),
+                color='blue', lw=2.5)
+
+    ax[1].set_xlabel(r'$\theta$', fontsize=25)
+    ax[1].set_ylabel('PDF', fontsize=25)
+
+    ax[1].set_xlim(0, 2*np.pi)
+    ax[1].set_ylim(0, 0.25)
+
+    ax[1].set_xticks([0, np.pi, 2*np.pi])
+    ax[1].set_xticklabels(['0', r'$\pi$', r'$2\pi$'])
+
+    # ===============================
+    # Plot settings
+    # ===============================
+    for a in ax:
+        a.tick_params(labelsize=20)
+        # a.legend(fontsize=18, loc='upper left')
+
+    plt.tight_layout()
+    plt.savefig(os.path.join(save_path, "fig5.png"), dpi=600, bbox_inches='tight')
+    plt.close()

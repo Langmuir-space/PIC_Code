@@ -5,17 +5,17 @@ import matplotlib.pyplot as plt
 # Simulation Setting (*c/wpe)
 # ===============================
 xmin = 1.0
-xmax = 4.0
+xmax = 5.0
 
 # Radial grid
-dx = 0.1
+dx = 0.5
 nx = int(round((xmax - xmin) / dx))
 x0 = int(round(xmin / dx))
 r = np.linspace(xmin, xmax, nx + 1)
 rh = np.linspace(xmin-0.5*dx, xmax+0.5*dx, nx + 2)
 
 # Azimuthal grid
-ny = 2**8
+ny = 2**5
 dy = 2.0 * np.pi / ny
 th = np.arange(ny) * dy
 R, TH = np.meshgrid(r, th, indexing="ij")
@@ -29,7 +29,7 @@ dt = cfl / np.sqrt(1.0/dx**2 + 1.0/(xmin*dy)**2)
 theta = 90
 
 # Particle number
-nptcl = 2**14
+nptcl = 2**13
 
 # ratio of time step to radial grid spacing
 dtdr = dt / dx
@@ -42,7 +42,7 @@ vjk[-1] = (r[-1]*dx/2 - dx**2/8)*dy
 vjhk = rh*dx*dy           # half grid volume elements
 
 # ES or EM
-mode = "ES"
+mode = "EM"
 
 # ===============================
 # Electron

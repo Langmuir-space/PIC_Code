@@ -57,7 +57,7 @@ def main():
     # ======================================================
     save = {}
     for name in [
-        "ex", "ey", "ez", "by", "bz", "x", "vx", "vy", "vz",
+        "ex", "ey", "ez", "bx", "by", "bz", "x", "vx", "vy", "vz",
         "xi", "vxi", "vyi", "vzi", "phi", "ake", "aki",
         "ex2", "ey2", "ez2", "by2", "bz2", "rhoe", "rhoi", "rhoei"]:
         save[name] = []
