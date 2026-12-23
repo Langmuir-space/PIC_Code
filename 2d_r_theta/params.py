@@ -4,24 +4,24 @@ import matplotlib.pyplot as plt
 # ===============================
 # Simulation Setting (*c/wpe)
 # ===============================
-xmin = 1.0
-xmax = 5.0
+xmin = 5.0
+xmax = 15.0
 
 # Radial grid
-dx = 0.5
+dx = 0.1
 nx = int(round((xmax - xmin) / dx))
 x0 = int(round(xmin / dx))
 r = np.linspace(xmin, xmax, nx + 1)
 rh = np.linspace(xmin-0.5*dx, xmax+0.5*dx, nx + 2)
 
 # Azimuthal grid
-ny = 2**5
+ny = 2**10
 dy = 2.0 * np.pi / ny
 th = np.arange(ny) * dy
 R, TH = np.meshgrid(r, th, indexing="ij")
 
 # Time grid
-nt = 2**13
+nt = 2**10
 cfl = 0.5
 dt = cfl / np.sqrt(1.0/dx**2 + 1.0/(xmin*dy)**2)
 
@@ -29,7 +29,7 @@ dt = cfl / np.sqrt(1.0/dx**2 + 1.0/(xmin*dy)**2)
 theta = 90
 
 # Particle number
-nptcl = 2**13
+nptcl = 2**16
 
 # ratio of time step to radial grid spacing
 dtdr = dt / dx
@@ -87,8 +87,5 @@ if __name__ == "__main__":
     from viz import plot_mesh, plot_cfl, numerical_diagnostics
     # plot_mesh(xmin, xmax, nx, ny, dy)
     # plot_cfl()
-    # numerical_diagnostics(xmin, xmax, nx, ny, dt, nt, wpe, wce0, vth, nptcl,
-    #     mass_ratio, temp_ratio,Z=Z)
-    print('vjk', vjk)
-    print(np.sum(vjk)*ny, np.pi*(xmax**2 - xmin**2))
-    print(vjk.shape, vjhk.shape)
+    numerical_diagnostics(xmin, xmax, nx, ny, dt, nt, wpe, wce0, vth, nptcl,
+        mass_ratio, temp_ratio,Z=Z)

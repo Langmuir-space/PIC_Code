@@ -12,6 +12,7 @@ from utils import make_dic
 from current import deposit
 from input import (x_ini, y_ini, vx0, vy0, vz0, xi_ini, yi_ini, vxi0, vyi0, vzi0, 
                    gamma0, gammai0, ake0, aki0, bx0, bz0)
+from viz import save_dispersion, save_field_plot
 
 
 def main():
@@ -205,8 +206,8 @@ def main():
     # save_animation(save, index, dx, save_fig_path)
     # save_dispersion(save, index, dx, save_fig_path)
     # save_phase_speed(vx, vy, vxi,vyi, save_fig_path)
-    # save_field_plot(save, save_fig_path)
-    # np.savetxt(os.path.join(save_fig_path, 'params.txt'), save['ex'], fmt='%.6e')
+    save_field_plot(save, save_fig_path)
+
 
 
 if __name__ == "__main__":

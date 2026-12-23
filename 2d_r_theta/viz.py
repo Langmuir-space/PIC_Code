@@ -4,11 +4,386 @@ from params import dx, dt, xmax, wpe, dt_skip, fps, interval, fontsize, \
     s, bounds, bins, nt, xmin, nx, Tmax, wce0, wci0, Tmax
 import os
 from matplotlib.animation import FuncAnimation, PillowWriter
-from disp import dispersion_relation, fluctuation_profile, \
-    fluctuation_profile_ez, fluctuation_profile_bz
+from disp import dispersion_relation, fluctuation_profile
 
 n = 128/2
 wmax = 2*np.pi*n/(nt*dt)
+
+
+def dispersion_plot_m(field, r_grid, dt, save_path,
+                      mode, mmax=10, wmax=5.0):
+
+    nt, nr, ny = field.shape
+
+    # ===============================
+    # Remove stationary component
+    # ===============================
+    f = field - np.mean(field, axis=0, keepdims=True)
+
+    # ===============================
+    # Azimuthal Fourier transform
+    # ===============================
+    f_m = np.fft.fft(f, axis=2) / ny
+
+    m = np.fft.fftfreq(ny, d=1.0 / ny)
+
+    # ===============================
+    # Temporal Fourier transform
+    # ===============================
+    f_wm = np.fft.ifft(f_m, axis=0)
+
+    w = 2.0 * np.pi * np.fft.fftfreq(nt, d=dt)
+
+    # ===============================
+    # Radial integration
+    # ===============================
+    weight = r_grid.copy()
+
+    # Trapezoidal rule for integer radial grid
+    if nr == nx + 1:
+        weight[0] *= 0.5
+        weight[-1] *= 0.5
+
+    power = np.sum(
+        np.abs(f_wm)**2 * weight[None, :, None],
+        axis=1
+    ) / np.sum(weight)
+
+    # ===============================
+    # FFT shift
+    # ===============================
+    m = np.fft.fftshift(m)
+    w = np.fft.fftshift(w)
+
+    power = np.fft.fftshift(power, axes=(0, 1))
+
+    # ===============================
+    # Select plotting range
+    # ===============================
+    mask_m = np.abs(m) <= mmax
+    mask_w = (w >= 0) & (w <= wmax)
+
+    m = m[mask_m]
+    w = w[mask_w]
+
+    power = power[mask_w][:, mask_m]
+
+    # ===============================
+    # Normalization
+    # ===============================
+    power /= max(np.max(power), 1.0e-300)
+
+    power = 10.0 * np.log10(
+        np.maximum(power, 1.0e-12)
+    )
+
+    # ===============================
+    # Plot PIC spectrum
+    # ===============================
+    fig, ax = plt.subplots(figsize=(8, 6))
+
+    pcm = ax.pcolormesh(
+        m, w, power,
+        shading='auto',
+        cmap='jet',
+        vmin=-60,
+        vmax=0
+    )
+
+    # ===============================
+    # Theoretical dispersion relation
+    # ===============================
+    xi = np.linspace(1e-5, 10.0, 10000)
+    omega = np.linspace(1e-5, wmax, 50000)
+
+    for i, mi in enumerate(m.astype(int)):
+
+        xi_m, w_tm, eta_m, w_te = dispersion_relation(
+            xmin, xmax, xi, omega, mi
+        )
+
+        if mode == 'TM':
+            w_theory = w_tm
+        elif mode == 'TE':
+            w_theory = w_te
+        else:
+            raise ValueError("mode must be TM or TE")
+
+        ax.scatter(
+            np.full_like(w_theory, mi),
+            w_theory,
+            s=25,
+            facecolors='none',
+            edgecolors='white',
+            linewidths=1.2,
+            label='Theory' if i == 0 else None
+        )
+
+    # ===============================
+    # Plot settings
+    # ===============================
+    ax.set_xlabel(r'$m$', fontsize=25)
+    ax.set_ylabel(r'$\omega/\omega_{pe}$', fontsize=25)
+
+    ax.set_title(f'{mode} mode', fontsize=25)
+
+    ax.set_xlim(-mmax - 0.5, mmax + 0.5)
+    ax.set_ylim(0, wmax)
+
+    ax.set_xticks(np.arange(-mmax, mmax + 1, 5))
+    ax.tick_params(labelsize=18)
+
+    ax.legend(fontsize=15, loc='upper right')
+
+    cbar = fig.colorbar(pcm, ax=ax)
+    cbar.set_label('Power [dB]', fontsize=20)
+    cbar.ax.tick_params(labelsize=15)
+
+    fig.tight_layout()
+
+    fig.savefig(
+        os.path.join(save_path, f'{mode}_wm.png'),
+        dpi=300,
+        bbox_inches='tight'
+    )
+
+    plt.close(fig)
+
+
+def radial_projection(field_m, fm, r_grid):
+
+    weight = np.asarray(r_grid, dtype=float).copy()
+
+    # Trapezoidal rule for integer radial grid
+    if len(r_grid) == nx + 1:
+        weight[0] *= 0.5
+        weight[-1] *= 0.5
+
+    # Normalization
+    norm = np.sum(
+        weight[None, :] * np.abs(fm)**2,
+        axis=1
+    )
+
+    # Radial projection
+    amp = (
+        field_m @ (weight[None, :] * fm.conj()).T
+    ) / norm[None, :]
+
+    return amp
+
+
+def dispersion_plot_T(field, r_grid, dt, save_path,
+                      mode, m=0, Tmax=5.0, wmax=5.0):
+
+    nt, nr, ny = field.shape
+
+    # ===============================
+    # Remove stationary component
+    # ===============================
+    field = field - np.mean(
+        field, axis=0, keepdims=True
+    )
+
+    # ===============================
+    # Azimuthal Fourier transform
+    # ===============================
+    f_m = np.fft.fft(field, axis=2) / ny
+
+    modes = np.fft.fftfreq(ny, d=1.0 / ny)
+
+    if m not in modes:
+        raise ValueError("Invalid azimuthal mode")
+
+    im = np.where(modes == m)[0][0]
+
+    field_m = f_m[:, :, im]
+
+    # ===============================
+    # Theoretical dispersion relation
+    # ===============================
+    xi = np.linspace(1e-5, Tmax, 10000)
+    omega = np.linspace(1e-5, wmax, 50000)
+
+    xi_m, w_tm, eta_m, w_te = dispersion_relation(
+        xmin, xmax, xi, omega, m
+    )
+
+    # ===============================
+    # Select TM or TE mode
+    # ===============================
+    if mode == 'TM':
+
+        Tm = xi_m
+        wm = w_tm
+        component = 'ez'
+
+    elif mode == 'TE':
+
+        Tm = eta_m
+        wm = w_te
+        component = 'bz'
+
+    else:
+        raise ValueError("mode must be TM or TE")
+
+    # Select plotting range
+    mask = (Tm <= Tmax) & (wm <= wmax)
+
+    Tm = Tm[mask]
+    wm = wm[mask]
+
+    if len(Tm) == 0:
+        raise ValueError("No eigenmodes found")
+
+    # ===============================
+    # Sort radial eigenvalues
+    # ===============================
+    order = np.argsort(Tm)
+
+    Tm = Tm[order]
+    wm = wm[order]
+
+    # ===============================
+    # Radial eigenfunctions
+    # ===============================
+    fm = []
+
+    for T, w in zip(Tm, wm):
+
+        fields = fluctuation_profile(
+            xmin,
+            r_grid,
+            m,
+            w,
+            T,
+            mode
+        )
+
+        fm.append(fields[component])
+
+    fm = np.array(fm)
+
+    # ===============================
+    # Radial projection
+    # ===============================
+    amp = radial_projection(
+        field_m, fm, r_grid
+    )
+
+    # ===============================
+    # Temporal Fourier transform
+    # ===============================
+    fft = np.fft.ifft(amp, axis=0)
+
+    w = 2.0 * np.pi * np.fft.fftfreq(
+        nt, d=dt
+    )
+
+    # ===============================
+    # Power spectrum
+    # ===============================
+    power = np.abs(fft)**2
+
+    mask_w = (w >= 0) & (w <= wmax)
+
+    w = w[mask_w]
+    power = power[mask_w, :]
+
+    power /= max(np.max(power), 1e-300)
+
+    power = 10.0 * np.log10(
+        np.maximum(power, 1e-12)
+    )
+
+    # ===============================
+    # Plot PIC spectrum
+    # ===============================
+    fig, ax = plt.subplots(figsize=(8, 6))
+
+    # Each column corresponds to an eigenfunction
+    columns = np.arange(len(Tm))
+
+    pcm = ax.pcolormesh(
+        columns,
+        w,
+        power,
+        shading='nearest',
+        cmap='jet',
+        vmin=-60,
+        vmax=0
+    )
+
+    # ===============================
+    # Theoretical eigenfrequencies
+    # ===============================
+    ax.scatter(
+        columns,
+        wm,
+        s=40,
+        facecolors='none',
+        edgecolors='white',
+        linewidths=1.5,
+        label='Theory'
+    )
+
+    # ===============================
+    # Plot settings
+    # ===============================
+    ax.set_xlabel(
+        r'$Tc/\omega_{pe}$',
+        fontsize=25
+    )
+
+    ax.set_ylabel(
+        r'$\omega/\omega_{pe}$',
+        fontsize=25
+    )
+
+    ax.set_title(
+        rf'{mode} mode ($m={m}$)',
+        fontsize=25
+    )
+
+    step = max(1, int(np.ceil(len(Tm) / 10)))
+
+    ax.set_xticks(columns[::step])
+    ax.set_xticklabels(
+        [f'{T:.2f}' for T in Tm[::step]],
+        rotation=45
+    )
+
+    ax.set_ylim(0, wmax)
+
+    ax.tick_params(labelsize=18)
+
+    ax.legend(
+        fontsize=15,
+        loc='upper right'
+    )
+
+    cbar = fig.colorbar(pcm, ax=ax)
+
+    cbar.set_label(
+        'Power [dB]',
+        fontsize=20
+    )
+
+    cbar.ax.tick_params(labelsize=15)
+
+    fig.tight_layout()
+
+    fig.savefig(
+        os.path.join(
+            save_path,
+            f'{mode}_wT_m{m}.png'
+        ),
+        dpi=300,
+        bbox_inches='tight'
+    )
+
+    plt.close(fig)
+
 
 
 def dispersion_plot(field, fm, Tm, Tm2, wt_m, index, save_path, title, label, flag):
@@ -71,7 +446,85 @@ def theory_plot(xi, w_xi, xi_m, w_xi_m, eta, w_eta, eta_m, w_eta_m, save_path, l
     plt.savefig(os.path.join(save_path, f"{label}.png"))
     plt.close()
 
+def field_plot(field, grid, save_path,
+               title, label, xlabel,
+               xlim=None, dt_save=dt):
 
+    nt = field.shape[0]
+    t = np.arange(nt) * dt_save
+
+    vmax = max(np.max(np.abs(field)), 1.0e-15)
+
+    fig, ax = plt.subplots(figsize=(8, 6))
+
+    pcm = ax.pcolormesh(
+        grid, t, field,
+        shading='auto',
+        cmap='RdBu_r',
+        vmin=-vmax,
+        vmax=vmax
+    )
+
+    ax.set_xlabel(xlabel, fontsize=fontsize)
+    ax.set_ylabel(r'$t\omega_{pe}$', fontsize=fontsize)
+    ax.set_title(title, fontsize=fontsize)
+
+    if xlim is not None:
+        ax.set_xlim(xlim)
+
+    if xlabel == r'$\theta$':
+
+        ax.set_xticks([
+            0, np.pi/2, np.pi,
+            3*np.pi/2, 2*np.pi
+        ])
+
+        ax.set_xticklabels([
+            r'$0$', r'$\pi/2$', r'$\pi$',
+            r'$3\pi/2$', r'$2\pi$'
+        ])
+
+    ax.tick_params(labelsize=fontsize - 2)
+
+    cbar = fig.colorbar(pcm, ax=ax)
+    cbar.ax.tick_params(labelsize=fontsize - 4)
+
+    fig.tight_layout()
+
+    fig.savefig(
+        os.path.join(save_path, f'{label}.png'),
+        dpi=300,
+        bbox_inches='tight'
+    )
+
+    plt.close(fig)
+
+
+def field_mode_plot(field, r_grid, save_path,
+                    title, label, m=0):
+
+    ny = field.shape[2]
+
+    # Azimuthal Fourier transform
+    f_m = np.fft.fft(field, axis=2) / ny
+
+    modes = np.fft.fftfreq(ny, d=1.0 / ny)
+
+    im = np.where(modes == m)[0][0]
+
+    # Extract the specified mode
+    f = f_m[:, :, im]
+
+    field_plot(
+        f.real,
+        r_grid,
+        save_path,
+        title=title + rf' ($m={m}$)',
+        label=f'{label}_m{m}_rt',
+        xlabel=r'$r\omega_{pe}/c$'
+    )
+
+"""
 def field_plot(field, save_path, title, label):
 
     fig, ax = plt.subplots(constrained_layout=True)
@@ -90,6 +543,7 @@ def field_plot(field, save_path, title, label):
 
     fig.savefig(os.path.join(save_path, f"{label}.png"))
     plt.close(fig)
+"""
 
 
 def phase_speed(vx, vy, save_path, title, label, vmin=None, vmax=None):
@@ -281,8 +735,55 @@ def save_animation(save, index, dx, save_fig_path):
     #             xlabel='$x_i(*\\omega_{pe}/c)$', ylabel='$v_{xi}(/c)$',
     #             xmin=None, xmax=None, ymin=-0.25, ymax=0.25,
     #             select='phase')
+def save_dispersion(save, index, dx, save_fig_path):
 
+    r = index * dx
+    rh = (index[:-1] + 0.5) * dx
 
+    ez = save["ez"]
+    bz = save["bz"][:, 1:-1, :]
+
+    # ===============================
+    # Azimuthal dispersion relation
+    # ===============================
+    dispersion_plot_m(
+        ez, r, dt, save_fig_path,
+        mode='TM',
+        mmax=10,
+        wmax=5.0
+    )
+
+    dispersion_plot_m(
+        bz, rh, dt, save_fig_path,
+        mode='TE',
+        mmax=10,
+        wmax=5.0
+    )
+
+    # ===============================
+    # Radial dispersion relation
+    # ===============================
+    m_list = [-2, -1, 0, 1, 2]
+
+    for m in m_list:
+
+        dispersion_plot_T(
+            ez, r, dt, save_fig_path,
+            mode='TM',
+            m=m,
+            Tmax=5.0,
+            wmax=5.0
+        )
+
+        dispersion_plot_T(
+            bz, rh, dt, save_fig_path,
+            mode='TE',
+            m=m,
+            Tmax=5.0,
+            wmax=5.0
+        )
+
+"""
 def save_dispersion(save, index, dx, save_fig_path):
     if xmin == 0:
         xi = np.linspace(0, Tmax, 10000)
@@ -330,7 +831,7 @@ def save_dispersion(save, index, dx, save_fig_path):
 
     theory_plot(xi, w_xi, xi_m, w_xi_m, eta, w_eta, eta_m, w_eta_m, save_fig_path,
                     label='Dis.relation')
-
+"""
 
 def save_phase_speed(vx, vy, vxi, vyi, save_fig_path):
 
@@ -339,7 +840,7 @@ def save_phase_speed(vx, vy, vxi, vyi, save_fig_path):
     phase_speed(vxi, vyi, save_fig_path, title='Ion phase space',
                 label='Ion_phase', vmin=None, vmax=None)
 
-
+"""
 def save_field_plot(save, save_fig_path):
 
     field_plot(save["ex"], save_fig_path, title=r'$E_r(x,t)$', label='Ex_xt')
@@ -347,74 +848,156 @@ def save_field_plot(save, save_fig_path):
     field_plot(save["ez"], save_fig_path, title=r'$E_z(x,t)$', label='Ez_xt')
     field_plot(save["by"], save_fig_path, title=r'$B_\theta(x,t)$', label='By_xt')
     field_plot(save["bz"], save_fig_path, title=r'$B_z(x,t)$', label='Bz_xt')
+"""
+def save_field_plot(save, save_fig_path,
+                    r_fixed=None, th_fixed=0.0,
+                    dt_save=dt):
 
+    # ===============================
+    # Spatial grids
+    # ===============================
+    r = np.linspace(xmin, xmax, nx + 1)
+    rh = 0.5 * (r[:-1] + r[1:])
 
-def plot_field(r_grid, th_grid, f_exact, f, label):
+    ny = save["ez"].shape[2]
+    dy = 2.0 * np.pi / ny
 
-    # Error
-    error = f - f_exact
+    th = np.arange(ny) * dy
+    thh = th + 0.5 * dy
 
-    max_error = np.max(np.abs(error))
+    if r_fixed is None:
+        r_fixed = 0.5 * (xmin + xmax)
 
-    # Close periodic boundary for visualization
-    th_plot = np.append(
-        th_grid, th_grid[0] + 2.0 * np.pi
-    )
+    os.makedirs(save_fig_path, exist_ok=True)
 
-    R_plot, TH_plot = np.meshgrid(
-        r_grid, th_plot, indexing="ij"
-    )
+    # ===============================
+    # Field components
+    # ===============================
+    fields = {
+        "ex": (save["ex"][:, 1:-1, :],
+               rh, th, r'$E_r$'),
 
-    X = R_plot * np.cos(TH_plot)
-    Y = R_plot * np.sin(TH_plot)
+        "ey": (save["ey"],
+               r, thh, r'$E_\theta$'),
 
-    def close_periodic(f):
-        return np.concatenate((f, f[:, :1]), axis=1)
+        "ez": (save["ez"],
+               r, th, r'$E_z$'),
 
-    fig, axes = plt.subplots(1, 3, figsize=(18, 6))
+        "bx": (save["bx"],
+               r, thh, r'$B_r$'),
 
-    data = [f_exact, f, error]
+        "by": (save["by"][:, 1:-1, :],
+               rh, th, r'$B_\theta$'),
 
-    titles = ["Analytical", "Numerical", "Error"]
+        "bz": (save["bz"][:, 1:-1, :],
+               rh, thh, r'$B_z$')
+    }
 
-    vmax = max(
-        np.max(np.abs(f_exact)),
-        np.max(np.abs(f)),
-        1.0e-15
-    )
+    for key, (f, rg, tg, title) in fields.items():
 
-    for i, ax in enumerate(axes):
+        # ===============================
+        # Radial-time evolution
+        # ===============================
+        delta_th = (
+            tg - th_fixed + np.pi
+        ) % (2.0 * np.pi) - np.pi
 
-        lim = vmax if i < 2 else max_error
-        lim = max(lim, 1.0e-15)
+        k = np.argmin(np.abs(delta_th))
 
-        im = ax.contourf(
-            X, Y,
-            close_periodic(data[i]),
-            levels=np.linspace(-lim, lim, 101),
-            cmap="RdBu_r"
+        field_plot(
+            f[:, :, k],
+            rg,
+            save_fig_path,
+            title=title + rf' ($\theta={tg[k]:.3f}$)',
+            label=f'{key}_rt',
+            xlabel=r'$r\omega_{pe}/c$',
+            xlim=(xmin, xmax),
+            dt_save=dt_save
         )
 
-        ax.set_aspect("equal")
-        ax.set_title(titles[i], fontsize=20)
+        # ===============================
+        # Azimuthal-time evolution
+        # ===============================
+        j = np.argmin(np.abs(rg - r_fixed))
 
-        ax.set_xlabel(r"$x$", fontsize=20)
-        ax.set_ylabel(r"$y$", fontsize=20)
+        # Periodic extension
+        tg_plot = np.concatenate((
+            [tg[-1] - 2.0*np.pi],
+            tg,
+            [tg[0] + 2.0*np.pi]
+        ))
 
-        ax.tick_params(labelsize=15)
+        f_plot = np.concatenate((
+            f[:, j, -1:],
+            f[:, j, :],
+            f[:, j, :1]
+        ), axis=1)
 
-        cbar = fig.colorbar(im, ax=ax)
-        cbar.ax.tick_params(labelsize=15)
+        field_plot(
+            f_plot,
+            tg_plot,
+            save_fig_path,
+            title=title + rf' ($r={rg[j]:.3f}$)',
+            label=f'{key}_tht',
+            xlabel=r'$\theta$',
+            xlim=(0, 2.0*np.pi),
+            dt_save=dt_save
+        )
 
-        if i < 2:
-            cbar.set_label(label, fontsize=20)
-        else:
-            cbar.set_label(
-                r"$\Delta$" + label, fontsize=20
-            )
 
-    plt.tight_layout()
-    plt.show()
+
+def field_plot(field, grid, save_path,
+               title, label, xlabel,
+               xlim=None, dt_save=dt):
+
+    nt = field.shape[0]
+    t = np.arange(nt) * dt_save
+
+    vmax = max(np.max(np.abs(field)), 1.0e-15)
+
+    fig, ax = plt.subplots(figsize=(8, 6))
+
+    pcm = ax.pcolormesh(
+        grid, t, field,
+        shading='auto',
+        cmap='RdBu_r',
+        vmin=-vmax,
+        vmax=vmax
+    )
+
+    ax.set_xlabel(xlabel, fontsize=fontsize)
+    ax.set_ylabel(r'$t\omega_{pe}$', fontsize=fontsize)
+    ax.set_title(title, fontsize=fontsize)
+
+    if xlim is not None:
+        ax.set_xlim(xlim)
+
+    if xlabel == r'$\theta$':
+
+        ax.set_xticks([
+            0, np.pi/2, np.pi,
+            3*np.pi/2, 2*np.pi
+        ])
+
+        ax.set_xticklabels([
+            r'$0$', r'$\pi/2$', r'$\pi$',
+            r'$3\pi/2$', r'$2\pi$'
+        ])
+
+    ax.tick_params(labelsize=fontsize - 2)
+
+    cbar = fig.colorbar(pcm, ax=ax)
+    cbar.ax.tick_params(labelsize=fontsize - 4)
+
+    fig.tight_layout()
+
+    fig.savefig(
+        os.path.join(save_path, f'{label}.png'),
+        dpi=300,
+        bbox_inches='tight'
+    )
+
+    plt.close(fig)
 
 
 def plot_mode(r_grid, f, label):
